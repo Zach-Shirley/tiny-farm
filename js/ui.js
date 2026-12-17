@@ -81,6 +81,9 @@ function handleEvents() {
     } else if (e.type === 'ach') { sfx.ach(); toast(`🏅 <b>${e.name}</b> <small>${D.ACHIEVEMENTS.find(a => a.id === e.id).desc}</small>`, 2600); }
     else if (e.type === 'order') { sfx.coin(); toast(`${e.who} says thank you! +${fmt(e.coins)} coins, +${e.hearts} ♥`); }
     else if (e.type === 'project') { sfx.level(); toast(`🎉 <b>${e.name}</b> is finished!<br>${e.reward}`, 6000); if (e.id === 'festival') setTimeout(festivalModal, 800); }
+    else if (e.type === 'orderLeft') toast(`${e.who} found what they needed elsewhere. A new order is coming.`, 2600);
+    else if (e.type === 'fair') toast(`🎀 <b>County Fair</b>: this season's showcase is ${nameOf(e.item)}. See the Village tab.`, 4500);
+    else if (e.type === 'ribbon') { sfx.ach(); toast(`🎀 <b>${['Bronze', 'Silver', 'Gold'][e.tier - 1]} ribbon!</b> +${fmt(e.coins)} coins, and everything sells for a little more.`, 4000); }
     else if (e.type === 'season') { const se = D.SEASONS[e.season]; toast(`${se.icon} <b>${se.name}</b> has come. ${thrivingList(e.season)}`, 4500); }
   }
   s.ev.length = 0;
@@ -90,7 +93,7 @@ function thrivingList(si) {
   return l.length ? 'Thriving now: ' + l.join(', ') + '.' : '';
 }
 function festivalModal() {
-  modal(`<h2>Festival Champion!</h2><div class="startArt">${A.svg(A.crop('moonbean', 3, 1))}${A.svg(A.itemIcon('heart'))}${A.svg(A.crop('pumpkin', 3, 2))}</div><p>The whole village came out for your Harvest Festival. Tiny Farm isn't so tiny any more.</p><p class="muted">Keep farming: fill the field, train your crew and collect every achievement.</p>`, [{ label: 'Hooray!', primary: true }]);
+  modal(`<h2>Festival Champion!</h2><div class="startArt">${A.svg(A.crop('moonbean', 3, 1))}${A.svg(A.itemIcon('heart'))}${A.svg(A.crop('pumpkin', 3, 2))}</div><p>The whole village came out for your Harvest Festival. Tiny Farm isn't so tiny any more.</p><p class="muted">The County Fair now runs every season: enter its showcase for ribbons that make everything sell for more.</p>`, [{ label: 'Hooray!', primary: true }]);
 }
 
 // ---------- field ----------
@@ -323,14 +326,29 @@ function animalsHtml() {
   return h;
 }
 
+function fairHtml() {
+  if (!S.fairOpen(s)) return '';
+  const f = s.fair; if (!f) return '';
+  const names = ['Bronze', 'Silver', 'Gold'], cols = ['#c98a4a', '#b8c0c8', '#e9b737'];
+  const have = Math.max(0, (s.inv[f.item] || 0) - S.reservedFor(s, f.item));
+  let h = `<div class="secTitle">County Fair <small>🎀 ${s.ribbons} ribbon${s.ribbons === 1 ? '' : 's'} · +${Math.round(D.RIBBON_BONUS * 100 * Math.min(s.ribbons, D.RIBBON_CAP))}% prices</small></div>
+    <div class="card"><div class="rowC"><span class="art" style="width:52px;height:52px">${A.svg(A.itemIcon(f.item))}</span><div class="grow1">
+    <b>${D.SEASONS[f.n % 4].name} showcase: ${nameOf(f.item)}</b><br><small>Ends with the season, in ${fmtTime(S.seasonLeft(s))}. You've entered ${f.given}.</small>
+    <div class="tbar"><i style="width:${Math.min(100, (f.given / f.tiers[2]) * 100)}%;background:var(--gold)"></i></div></div></div>
+    <div style="margin:6px 0">${f.tiers.map((t, k) => `<span class="need ${f.got > k ? 'ok' : ''}"><i style="display:inline-block;width:13px;height:13px;border-radius:50%;background:${cols[k]};border:2px solid var(--ink);margin-right:2px"></i>${names[k]} ${t}${f.got > k ? ' ✓' : ` · ${coinsTxt(S.fairReward(s, k))}`}</span>`).join('')}</div>
+    ${f.got >= 3 ? '<small>Best in show this season! A new showcase comes with the next season.</small>' : btn(`Enter ${Math.min(have, f.tiers[2] - f.given)} ${nameOf(f.item)}`, 'fair', { disabled: have <= 0, cls: 'small primary' })}
+    <br><small class="muted">Each ribbon adds ${D.RIBBON_BONUS * 100}% to every sale, up to ${D.RIBBON_CAP} ribbons. Helpers keep this season's fair crop.</small></div>`;
+  return h;
+}
+
 function villageHtml() {
-  let h = `<div class="secTitle">Village board <small>${s.orders.length} / ${S.orderSlots(s)} orders</small></div>`;
+  let h = fairHtml() + `<div class="secTitle">Village board <small>${s.orders.length} / ${S.orderSlots(s)} orders</small></div>`;
   if (s.level < 2) h += `<div class="card muted">The board opens at level 2.</div>`;
   s.orders.forEach((o, k) => {
     const ok = S.canFill(s, k);
     h += `<div class="card order ${ok ? 'ready' : ''}"><button class="xbtn" data-act="discard" data-arg="${k}" aria-label="Turn down order" title="Turn down (a new one comes later)">✕</button>
       <div class="who">${o.who}</div><div style="margin:4px 0">${Object.entries(o.items).map(([id, n]) => `<span class="need ${(s.inv[id] || 0) >= n ? 'ok' : 'no'}">${ic(id)} ${Math.min(s.inv[id] || 0, n)}/${n}</span>`).join('')}</div>
-      <div class="rowC"><span class="reward grow1">${coinsTxt(o.coins)} · ♥${o.hearts} · ${o.xp}xp</span>${btn('Deliver', 'fill', { arg: k, disabled: !ok, cls: ok ? 'primary small' : 'small' })}</div></div>`;
+      <div class="rowC"><span class="reward grow1">${coinsTxt(o.coins)} · ♥${o.hearts} · ${o.xp}xp<br><small>leaves in ${fmtTime(D.ORDER_LIFE - (s.t - (o.born ?? s.t)))}</small></span>${btn('Deliver', 'fill', { arg: k, disabled: !ok, cls: ok ? 'primary small' : 'small' })}</div></div>`;
   });
   if (s.level >= 2 && s.orders.length < S.orderSlots(s)) h += `<div class="card muted" style="text-align:center">A new order arrives in ${fmtTime(s.orderTimer)}…</div>`;
   h += `<div class="secTitle">Village projects <small>♥ ${fmt(s.hearts)} goodwill</small></div>`;
@@ -459,6 +477,7 @@ document.querySelector('main').addEventListener('click', (e) => {
     case 'sellEvery': { const v = S.sellAll(s, false); ok = v > 0; if (ok) floater('+' + fmt(v), e.clientX, e.clientY); break; }
     case 'sell1': { const v = S.sell(s, arg, 1); ok = v > 0; if (ok) floater('+' + fmt(v), e.clientX, e.clientY); break; }
     case 'sellN': { const v = S.sell(s, arg, s.inv[arg] || 0); ok = v > 0; if (ok) floater('+' + fmt(v), e.clientX, e.clientY); break; }
+    case 'fair': ok = S.deliverFair(s) > 0; break;
     case 'cook': { const [k, id] = arg.split(':'); ok = S.cook(s, +k, id); break; }
     case 'mute': setMuted(!muted); syncMute(); break;
     case 'reset': modal('<h2>Start a new farm?</h2><p>This wipes your farm, coins and achievements in this browser. It can\'t be undone.</p>', [{ label: 'Keep my farm', primary: true }, { label: 'Wipe and restart', fn: () => { localStorage.removeItem(SAVE_KEY); wiping = true; location.reload(); } }]); return;
@@ -484,7 +503,7 @@ function bestHelperSeed() {
 function renderBadges() {
   const set = (id, n) => { const el = $(id); el.textContent = n > 9 ? '9+' : n; el.classList.toggle('show', n > 0); };
   set('b-animals', D.ANIMALS.reduce((a, x) => a + (s.animals[x.id].store ? 1 : 0), 0));
-  set('b-village', s.orders.filter((_, k) => S.canFill(s, k)).length);
+  set('b-village', s.orders.filter((_, k) => S.canFill(s, k)).length + (s.fair && s.fair.got < 3 && (s.inv[s.fair.item] || 0) > S.reservedFor(s, s.fair.item) ? 1 : 0));
   let shop = 0;
   if (s.level >= D.HELPER_UNLOCK_LVL && S.helperCount(s) < s.rows && s.coins >= D.HELPER_COST(S.helperCount(s))) shop++;
   for (const u of D.UPGRADES) if (s.level >= u.lvl && s.upg[u.id] < u.max && s.coins >= S.upgCost(s, u.id)) shop++;

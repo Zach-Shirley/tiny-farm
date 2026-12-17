@@ -36,7 +36,7 @@ const srv = http.createServer((q, r) => {
       await tap('#sellQuick');
       const coinsAfterSell = await p.evaluate(() => window.__farm.s.coins);
       // fast-forward an hour of play through the rules to see later screens
-      await p.evaluate(() => { const { s, S } = window.__farm; s.coins += 50000; S.addXp(s, 4000); S.buyRow(s); S.buyRow(s); S.buyCol(s); S.hireHelper(s, 0, 'carrot'); S.buyAnimal(s, 'chicken'); S.buyAnimal(s, 'chicken'); S.buyUpgrade(s, 'basket'); s.inv.wheat = 12; S.cook(s, 0, 'bread'); S.catchUp(s, 900); });
+      await p.evaluate(() => { const { s, S } = window.__farm; s.coins += 50000; S.addXp(s, 4000); S.buyRow(s); S.buyRow(s); S.buyCol(s); S.hireHelper(s, 0, 'carrot'); S.buyAnimal(s, 'chicken'); S.buyAnimal(s, 'chicken'); S.buyUpgrade(s, 'basket'); s.inv.wheat = 12; S.cook(s, 0, 'bread'); S.catchUp(s, 900); s.proj.festival.done = true; S.tick(s, 1); s.inv[s.fair.item] = s.fair.tiers[0] + 2; });
       await p.waitForTimeout(500);
       await p.screenshot({ path: `${OUT}/${name}-2-later.png` });
       for (const t of ['animals', 'village', 'shop', 'barn']) {
@@ -52,7 +52,8 @@ const srv = http.createServer((q, r) => {
       await p.reload(); await p.click('#startBtn'); await p.waitForTimeout(300);
       const after = await p.evaluate(() => window.__farm.s.coins);
       const sw = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
-      res[name] = { st1, coinsAfterSell, pauseFroze: pausedT === stillT, savedCoins: before, reloadedCoins: after, scrollW: sw, errs };
+      const fair = await p.evaluate(() => { const { s, S } = window.__farm; const g = S.deliverFair(s); return { item: s.fair.item, tiers: s.fair.tiers, gave: g, ribbons: s.ribbons, orderBorn: s.orders.every(o => typeof o.born === 'number') }; });
+      res[name] = { fair, st1, coinsAfterSell, pauseFroze: pausedT === stillT, savedCoins: before, reloadedCoins: after, scrollW: sw, errs };
       await ctx.close();
     }
   } catch (e) { res.error = e.stack; }

@@ -27,8 +27,9 @@ export function newState(nowMs = Date.now()) {
     hearts: 0,
     proj: Object.fromEntries(D.PROJECTS.map(p => [p.id, { coins: 0, items: {}, done: false }])),
     millAuto: true,
+    fair: null, ribbons: 0,
     kitchen: { slots: [{ r: null, left: 0, rep: true }] },
-    stats: { harvested: 0, watered: 0, planted: 0, earned: 0, orders: 0, products: 0, cooked: 0, seasons: 0, grown: {}, bestAway: 0, winterThrive: 0 },
+    stats: { harvested: 0, watered: 0, planted: 0, earned: 0, orders: 0, products: 0, cooked: 0, golds: 0, seasons: 0, grown: {}, bestAway: 0, winterThrive: 0 },
     ach: {},
     tut: 0,
     lastSeen: nowMs,
@@ -67,6 +68,7 @@ export function load(json, nowMs = Date.now()) {
   if (!Array.isArray(o.kitchen.slots)) o.kitchen.slots = [];
   o.kitchen.slots = o.kitchen.slots.filter(k => k && typeof k === 'object').map(k => fill(k, { r: null, left: 0, rep: true }));
   syncSlots(o);
+  if (Array.isArray(o.orders)) for (const od of o.orders) if (typeof od.born !== 'number') od.born = o.t;
   o.ev = [];
   o.v = SAVE_VERSION;
   return o;
@@ -92,7 +94,7 @@ export function growMult(s, crop) {
   return m;
 }
 export const moistDur = (s) => (D.BASE_MOIST + 60 * s.upg.sprinkler) * (s.proj.well.done ? 2 : 1);
-export const priceMult = (s) => (1 + 0.08 * s.upg.market) * (s.proj.stall.done ? 1.15 : 1);
+export const priceMult = (s) => (1 + 0.08 * s.upg.market) * (s.proj.stall.done ? 1.15 : 1) * (1 + D.RIBBON_BONUS * Math.min(s.ribbons, D.RIBBON_CAP));
 export function sellPrice(s, id) {
   const c = CROP[id];
   if (c) return Math.round(c.sell * priceMult(s) * (thrives(s, c) ? D.THRIVE_PRICE : 1));
@@ -293,6 +295,7 @@ function checkProjects(s) {
     if (st.coins >= p.coins && s.hearts >= p.hearts && Object.entries(p.items).every(([it, n]) => (st.items[it] || 0) >= n)) {
       st.done = true; addXp(s, 50 + p.lvl * 20);
       emit(s, { type: 'project', id: p.id, name: p.name, reward: p.reward });
+      if (p.id === 'festival') ensureFair(s);
     }
   }
 }
@@ -335,6 +338,37 @@ function cookNow(s, sl, id) {
   sl.left = RECIPE[id].time; return true;
 }
 
+// ---------- county fair (after the festival, one goal per season) ----------
+export const fairOpen = (s) => s.proj.festival.done;
+export const seasonNo = (s) => Math.floor(s.t / D.SEASON_LEN);
+function ensureFair(s) {
+  if (!fairOpen(s)) return;
+  const n = seasonNo(s);
+  if (s.fair && s.fair.n === n) return;
+  const si = n % 4, plots = s.rows * s.cols;
+  const pool = [];
+  for (const c of unlockedCrops(s)) if (c.seasons.includes(si) && c.grow >= 120) pool.push({ id: c.id, q: Math.max(6, Math.round(plots * D.SEASON_LEN / (c.grow / growMult(s, c) / D.WATER_MULT) * 0.035)) });
+  for (const r of unlockedRecipes(s)) pool.push({ id: r.id, q: Math.max(2, Math.round(stoveCount(s) * D.SEASON_LEN / r.time * 0.2)) });
+  const pick = pool[Math.floor(rand(s) * pool.length)];
+  s.fair = { n, item: pick.id, tiers: [pick.q, pick.q * 2, pick.q * 3], given: 0, got: 0 };
+  emit(s, { type: 'fair', item: pick.id });
+}
+export const fairNeed = (s, id) => s.fair && s.fair.item === id && s.fair.got < 3 ? s.fair.tiers[2] - s.fair.given : 0;
+export function fairReward(s, tier) { const f = s.fair; return Math.round(f.tiers[tier] * sellPrice(s, f.item) * (1 + tier)); }
+export function deliverFair(s) {
+  const f = s.fair; if (!fairOpen(s) || !f || f.got >= 3) return 0;
+  const give = Math.min(spare(s, f.item), f.tiers[2] - f.given); if (give <= 0) return 0;
+  s.inv[f.item] -= give; if (!s.inv[f.item]) delete s.inv[f.item];
+  f.given += give;
+  while (f.got < 3 && f.given >= f.tiers[f.got]) {
+    const coins = fairReward(s, f.got);
+    f.got++; s.ribbons++; addCoins(s, coins); addXp(s, 40 * f.got);
+    if (f.got === 3) s.stats.golds++;
+    emit(s, { type: 'ribbon', tier: f.got, coins });
+  }
+  return give;
+}
+
 // ---------- orders ----------
 const VILLAGERS = ['Granny Wren', 'Baker Tom', 'Little Ivy', 'Mayor Pell', 'Doc Alder', 'Chef Rosa', 'Old Barley', 'Teacher Lin', 'Smith Ada', 'Fisher Moss'];
 function makeOrder(s) {
@@ -358,7 +392,7 @@ function makeOrder(s) {
   return {
     who: VILLAGERS[Math.floor(rand(s) * VILLAGERS.length)],
     items, coins: Math.round(value * (1.7 + rand(s) * 0.6) * priceMult(s)), xp: Math.round(xp * 1.5) + 2,
-    hearts: Object.keys(items).length,
+    hearts: Object.keys(items).length, born: s.t,
   };
 }
 
@@ -369,7 +403,7 @@ function helperAct(s, row, h) {
     const i = base + c; if (isRipe(s.tiles[i])) {
       const id = harvest(s, i);
       if (h.sell) {
-        const keep = reservedFor(s, id) + projectReserve(s, id);
+        const keep = reservedFor(s, id) + projectReserve(s, id) + fairNeed(s, id);
         if ((s.inv[id] || 0) > keep) sell(s, id, 1);
       }
       return true;
@@ -427,7 +461,12 @@ export function tick(s, dt) {
       st.timer -= a.every; st.store += units; s.feed -= units * a.feed;
     }
   }
-  // village board
+  // village board: unfilled orders leave after a while so the board never stalls
+  for (let k = s.orders.length - 1; k >= 0; k--) {
+    const o = s.orders[k];
+    if (s.t - (o.born ?? s.t) >= D.ORDER_LIFE) { s.orders.splice(k, 1); s.orderTimer = Math.min(s.orderTimer, 8); emit(s, { type: 'orderLeft', who: o.who }); }
+  }
+  ensureFair(s);
   if (s.orders.length < orderSlots(s)) {
     s.orderTimer -= dt;
     if (s.orderTimer <= 0) { s.orders.push(makeOrder(s)); s.orderTimer = 25; }
@@ -464,6 +503,7 @@ const ACH_TEST = {
   year: s => s.stats.seasons >= 4, allCrops: s => D.CROPS.every(c => s.stats.grown[c.id]),
   lvl10: s => s.level >= 10, lvl20: s => s.level >= 20, offline1h: s => s.stats.bestAway >= 3600,
   winterCrop: s => s.stats.winterThrive > 0,
+  ribbon1: s => s.ribbons >= 1, gold: s => s.stats.golds >= 1, ribbon24: s => s.ribbons >= 24,
   chef1: s => s.stats.cooked >= 1, chef100: s => s.stats.cooked >= 100,
 };
 export function checkAch(s) {

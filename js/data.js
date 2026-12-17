@@ -112,7 +112,7 @@ export const PROJECTS = [
   { id: 'well',     name: 'Dig the Village Well', lvl: 9,  coins: 15000,  hearts: 18,  items: { corn: 25, milk: 10, kale: 15 },             reward: 'Every watering lasts twice as long.' },
   { id: 'stall',    name: 'Build a Market Stall', lvl: 12, coins: 60000,  hearts: 28,  items: { pumpkin: 20, sunflower: 20, milk: 20 },      reward: 'Everything sells for 15% more, and a 5th order slot.' },
   { id: 'school',   name: 'Repaint the Schoolhouse', lvl: 14, coins: 140000, hearts: 40, items: { wool: 20, blueberry: 25, honey: 10 },   reward: 'Helpers work 25% faster.' },
-  { id: 'festival', name: 'Host the Harvest Festival', lvl: 18, coins: 600000, hearts: 60, items: { moonbean: 10, saffron: 16, truffle: 8, melon: 24, honey: 16 }, reward: 'The village crowns you Festival Champion.' },
+  { id: 'festival', name: 'Host the Harvest Festival', lvl: 18, coins: 600000, hearts: 60, items: { moonbean: 10, saffron: 16, truffle: 8, melon: 24, honey: 16 }, reward: 'The village crowns you Festival Champion, and the County Fair opens.' },
 ];
 
 export const ACHIEVEMENTS = [
@@ -143,8 +143,14 @@ export const ACHIEVEMENTS = [
   { id: 'offline1h',    name: 'Welcome Home',      desc: 'Come back after an hour away.' },
   { id: 'chef1',        name: 'Home Cook',         desc: 'Cook your first dish.' },
   { id: 'chef100',      name: 'Village Chef',      desc: 'Cook 100 dishes.' },
+  { id: 'ribbon1',      name: 'Blue Ribbon',       desc: 'Win a ribbon at the County Fair.' },
+  { id: 'gold',         name: 'Best in Show',      desc: 'Win gold at a County Fair.' },
+  { id: 'ribbon24',     name: 'Ribbon Wall',       desc: 'Win 24 fair ribbons.' },
   { id: 'winterCrop',   name: 'Frost Grower',      desc: 'Harvest a thriving crop in winter.' },
 ];
+
+export const ORDER_LIFE = 40 * 60;            // an unfilled order leaves after this many farm seconds
+export const RIBBON_BONUS = 0.02, RIBBON_CAP = 50;   // each fair ribbon: +2% sell prices, up to 50 ribbons
 
 export const MAX_LEVEL = 30;
 export const XP_NEED = (lvl) => Math.round(18 * Math.pow(lvl, 1.85) + 8 * Math.pow(1.22, lvl));

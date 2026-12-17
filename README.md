@@ -11,8 +11,9 @@ Plant, water and harvest crops on a small plot that grows. Crops grow in real ti
 - 8 helpers (one per row) who pick, replant and water, and sell their picks if you let them.
 - 5 animals that eat feed. The Old Mill turns wheat and corn into feed.
 - A kitchen with 8 recipes (bread to truffle pie) that cook in real time, offline too, and repeat while ingredients last. Up to 4 stoves.
-- A village board of orders, and 6 village projects that make up the long arc.
-- 28 achievements, offline progress (2 hours at first, up to 12), autosave.
+- A village board of orders (unfilled ones leave after 40 minutes so the board never stalls), and 6 village projects that make up the long arc.
+- After the Harvest Festival, a County Fair every season: enter its showcase item for bronze, silver and gold ribbons, each worth +2% on every sale.
+- 31 achievements, offline progress (2 hours at first, up to 12), autosave.
 
 ## Tech
 
