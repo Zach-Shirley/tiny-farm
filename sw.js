@@ -1,5 +1,5 @@
 // Tiny Farm offline cache. Network first, cache fallback. Only touches caches named tiny-farm-*.
-const CACHE = 'tiny-farm-v8';
+const CACHE = 'tiny-farm-v9';
 const FILES = ['./', 'index.html', 'css/style.css', 'js/ui.js', 'js/sim.js', 'js/data.js', 'js/art.js', 'js/audio.js', 'icon.svg', 'manifest.webmanifest'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => {

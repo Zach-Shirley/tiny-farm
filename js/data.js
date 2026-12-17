@@ -137,7 +137,7 @@ export const ACHIEVEMENTS = [
   { id: 'allLand',      name: 'Every Last Acre',   desc: 'Unlock the whole field.' },
   { id: 'project1',     name: 'Builder',           desc: 'Finish a village project.' },
   { id: 'festival',     name: 'Festival Champion', desc: 'Host the Harvest Festival.' },
-  { id: 'year',         name: 'Full Circle',       desc: 'Farm through all four seasons.' },
+  { id: 'year',         name: 'Full Circle',       desc: 'Harvest a crop in each of the four seasons.' },
   { id: 'allCrops',     name: 'Seed Collector',    desc: 'Grow every kind of crop.' },
   { id: 'lvl10',        name: 'Green Thumb',       desc: 'Reach farm level 10.' },
   { id: 'lvl20',        name: 'Master Farmer',     desc: 'Reach farm level 20.' },

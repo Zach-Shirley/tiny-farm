@@ -58,6 +58,7 @@ function showAway(sum) {
   }
   if (sum.gifts) parts.push(`💌 Friend towns sent ${sum.gifts} gift${sum.gifts > 1 ? 's' : ''}.`);
   if (sum.seasons) parts.push(`${sum.seasons} season change${sum.seasons > 1 ? 's' : ''} went by.`);
+  if (!sum.harvested && s.tiles.some(t => t.c)) parts.unshift('Your crops kept growing while you were away. Some may be ready to pick.');
   if (!parts.length) parts.push('Your crops kept growing. Hire helpers to keep the farm busy while you\'re away.');
   modal(`<h2>Welcome back!</h2><p class="muted">You were away ${fmtTime(sum.away)}.</p><p>${parts.join('<br>')}</p>${sum.capped ? `<p class="muted"><small>Offline progress is capped at ${fmtTime(sum.simulated)}. A cosier farmhouse in the Shop lets it run longer.</small></p>` : ''}`, [{ label: 'Lovely', primary: true }]);
 }
@@ -67,7 +68,6 @@ function toast(html, ms = 3200) {
   const el = document.createElement('div'); el.className = 'toast'; el.innerHTML = html;
   const box = $('toasts'); box.appendChild(el);
   while (box.children.length > 2) box.firstChild.remove();
-  el.onclick = () => el.remove();
   setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 400); }, ms);
 }
 function floater(text, x, y) {
@@ -254,7 +254,7 @@ function renderSeeds() {
     const cost = free && c.id === 'turnip' ? 0 : S.seedCost(s, c.id);
     h += `<button class="seed ${ui.seed === c.id ? 'sel' : ''}" data-seed="${c.id}" role="option" aria-selected="${ui.seed === c.id}" title="${c.name}: ${fmtTime(c.grow)} to grow, sells for ${fmt(S.sellPrice(s, c.id))}${S.thrives(s, c) ? ' (thriving this season)' : S.offSeason(s, c) ? ' (out of season: slow)' : ''}">
       ${S.thrives(s, c) ? '<span class="thr">✨</span>' : S.offSeason(s, c) ? '<span class="off">slow</span>' : ''}
-      ${A.svg(A.crop(c.id, 3, 5))}<span class="nm">${c.name}</span><span class="cost" style="${cost > s.coins ? 'color:#b0452f' : ''}">${cost ? '🪙' + fmt(cost) : 'free'} · ${fmtTime(c.grow / S.growMult(s, c))}</span></button>`;
+      ${A.svg(A.crop(c.id, 3, 5))}<span class="nm">${c.name}</span><span class="cost" style="${cost > s.coins ? 'color:#b0452f' : ''}">${cost ? '🪙' + fmt(cost) : 'free'}·${fmtTime(c.grow / S.growMult(s, c)).replace(' ', '')}</span></button>`;
   }
   if (next) h += `<button class="seed locked" disabled>${A.svg(A.crop(next.id, 3, 5))}<span class="nm">${next.name}</span><span class="cost">Lv ${next.lvl}</span></button>`;
   $('seedStrip').innerHTML = h;
@@ -342,8 +342,8 @@ function makeParticles(si) {
 const TUT = [
   [() => s.stats.harvested >= 1, 'Tap the ripe turnip to pick it ✦'],
   [() => s.stats.planted >= 1, 'Tap empty soil to plant the selected seed'],
-  [() => s.stats.watered >= 1, 'Tap a dry patch 💧 to water it. Wet soil grows twice as fast'],
-  [() => s.stats.earned > 0, 'Tap "Sell crops" to turn your harvest into coins'],
+  [() => s.stats.watered >= 1 || s.level >= 3, 'Tap a dry patch 💧 to water it. Wet soil grows twice as fast'],
+  [() => s.stats.earned > 0, 'Tap the Sell button to turn your harvest into coins'],
   [() => s.level >= 2, 'Tip: drag across the field to plant, water or pick many patches at once'],
   [() => s.stats.orders >= 1 || s.level >= 4, 'Villagers post orders on the board. Open the Village tab'],
   [() => S.helperCount(s) >= 1 || s.level >= 6, 'Helpers tend a whole row for you, even offline. Hire one in the Shop'],
@@ -386,11 +386,13 @@ function animalsHtml() {
   let h = '';
   const anyFeeders = D.ANIMALS.some(a => a.feed && s.animals[a.id].n);
   const fc = S.feedCap(s), fillCost = (fc - s.feed) * D.FEED_PRICE;
-  h += `<div class="card"><div class="rowC"><span class="art" style="width:46px;height:46px">${A.svg(A.itemIcon('feed'))}</span><div class="grow1"><b>Feed bin</b> ${s.feed} / ${fc}<div class="tbar"><i style="width:${(s.feed / fc) * 100}%"></i></div>
+if (S.animalCount(s) > 0) {
+    h += `<div class="card"><div class="rowC"><span class="art" style="width:46px;height:46px">${A.svg(A.itemIcon('feed'))}</span><div class="grow1"><b>Feed bin</b> ${s.feed} / ${fc}<div class="tbar"><i style="width:${(s.feed / fc) * 100}%"></i></div>
     <small>Animals eat feed for each thing they make. ${anyFeeders && s.feed < 6 ? '<b style="color:#b0452f">Almost empty!</b>' : ''}</small></div></div>
     <div class="rowC" style="margin-top:8px;flex-wrap:wrap;gap:6px">${btn(`Buy 10 · ${coinsTxt(10 * D.FEED_PRICE)}`, 'feed10', { disabled: s.coins < 10 * D.FEED_PRICE || s.feed + 10 > fc, cls: 'small' })}${btn(`Fill up · ${coinsTxt(fillCost)}`, 'feedFill', { disabled: fillCost <= 0 || s.coins < D.FEED_PRICE, cls: 'small' })}
     ${s.proj.mill.done ? `${btn(`Mill wheat (${s.inv.wheat || 0}) → 3 each`, 'mill', { arg: 'wheat', disabled: !s.inv.wheat, cls: 'small' })}${btn(`Mill corn (${s.inv.corn || 0}) → 6 each`, 'mill', { arg: 'corn', disabled: !s.inv.corn, cls: 'small' })}
     <label style="font-size:13px"><input type="checkbox" data-act="millAuto" ${s.millAuto ? 'checked' : ''}> Mill spare grain automatically</label>` : '<small class="muted">Raise the Old Mill (Village) to make feed from wheat and corn.</small>'}</div></div>`;
+  } else h += `<div class="card muted"><small>Animals make eggs, milk, wool and more while you're away. Most of them eat feed, which you buy here once you have some.</small></div>`;
   const ready = D.ANIMALS.reduce((a, x) => a + s.animals[x.id].store, 0);
   if (ready) h += `<div style="text-align:center;margin-bottom:10px">${btn(`Collect everything (${ready})`, 'collectAll', { cls: 'primary' })}</div>`;
   for (const a of D.ANIMALS) {
@@ -403,7 +405,7 @@ function animalsHtml() {
       <div class="rowC" style="margin-top:8px;gap:6px;flex-wrap:wrap">${lock ? '' : btn(st.n >= cap ? `${a.home} full` : `Buy · ${coinsTxt(cost)}`, 'buyAnimal', { arg: a.id, disabled: st.n >= cap || s.coins < cost, cls: 'small' })}
       ${st.n ? btn(`Collect ${ic(a.product)} ${st.store}${st.store >= st.n * D.STORE_PER_ANIMAL ? ' (full)' : ''}`, 'collect', { arg: a.id, disabled: !st.store, cls: 'small green' }) : ''}</div></div>`;
   }
-  if (s.level < D.ANIMALS[0].lvl) h = `<p class="muted" style="text-align:center">Chickens arrive at level ${D.ANIMALS[0].lvl}.</p>` + h;
+  if (s.level < D.ANIMALS[0].lvl) h = `<p class="muted" style="text-align:center">Chickens arrive at level ${D.ANIMALS[0].lvl} (you're level ${s.level}). Until then, grow and sell crops and fill orders in the Village to level up.</p>` + h;
   return h;
 }
 
@@ -429,7 +431,7 @@ function gateHtml() {
   s.visitors.forEach((v, k) => {
     const ok = S.canServe(s, k), left = S.visitorLeavesIn(s, v);
     h += `<div class="card order ${ok ? 'ready' : ''}"><div class="rowC"><span class="art" style="width:46px;height:46px">${A.svg(A.visitorArt(v.name))}</span><div class="grow1"><b>${v.name}</b> <small>from ${townName(v.town)}</small><br>
-      <small>${v.want ? `would love ${ic(v.want)} <span class="need ${ok ? 'ok' : 'no'}">${Math.min(s.inv[v.want] || 0, v.q)}/${v.q} ${nameOf(v.want)}</span>` : 'just came to look around.'}</small><br>
+      <small>${v.want ? `would love ${ic(v.want)} <span class="need ${ok ? 'ok' : 'no'}">${Math.min(s.inv[v.want] || 0, v.q)}/${v.q} ${nameOf(v.want)}</span>` : 'just came to look around.'}</small>${ok || !v.want ? '' : `<br><small class="muted">${howToGet(v.want, v.q - (s.inv[v.want] || 0))}</small>`}<br>
       <small class="muted">${v.want ? 'pays' : 'tips'} ${coinsTxt(v.coins)} · leaves in ${fmtTime(left)}${v.away ? ' · waited for you' : ''}</small></div>
       ${btn(v.want ? 'Sell to them' : 'Show around', 'serve', { arg: k, disabled: !ok, cls: ok ? 'primary small' : 'small' })}</div></div>`;
   });
@@ -443,6 +445,14 @@ function gateHtml() {
   }
   h += `</div>${fr ? `<small>💌 ${fr} friend town${fr > 1 ? 's' : ''}: ${coinsTxt(S.giftValue(s) * fr)} in gifts each season, even while you're away.</small>` : ''}</div>`;
   return h;
+}
+
+// a short "how do I get this?" line for something a visitor wants
+function howToGet(id, n) {
+  const c = S.CROP[id];
+  if (c) return `Plant ${n} more ${c.name}: about ${fmtTime(c.grow / S.growMult(s, c) / D.WATER_MULT)} each if watered.`;
+  if (S.RECIPE[id]) return `Cook it on a stove in the Barn kitchen.`;
+  return `Collect it from your animals (Animals tab).`;
 }
 
 function villageHtml() {

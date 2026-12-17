@@ -30,7 +30,7 @@ export function newState(nowMs = Date.now()) {
     fair: null, ribbons: 0,
     kitchen: { slots: [{ r: null, left: 0, rep: true }] },
     decor: {}, visitors: [], visitTimer: 90, cards: {},
-    stats: { visitors: 0, missed: 0, gifts: 0, harvested: 0, watered: 0, planted: 0, earned: 0, orders: 0, products: 0, cooked: 0, golds: 0, seasons: 0, grown: {}, bestAway: 0, winterThrive: 0 },
+    stats: { harvestSeasons: 0, visitors: 0, missed: 0, gifts: 0, harvested: 0, watered: 0, planted: 0, earned: 0, orders: 0, products: 0, cooked: 0, golds: 0, seasons: 0, grown: {}, bestAway: 0, winterThrive: 0 },
     ach: {},
     tut: 0,
     lastSeen: nowMs,
@@ -195,6 +195,7 @@ export function harvest(s, i) {
   addXp(s, c.xp);
   s.stats.harvested++;
   s.stats.grown[c.id] = (s.stats.grown[c.id] || 0) + 1;
+  s.stats.harvestSeasons |= 1 << seasonIdx(s);
   if (seasonIdx(s) === 3 && thrives(s, c)) s.stats.winterThrive++;
   t.c = null; t.p = 0;
   return c.id;
@@ -472,8 +473,9 @@ function makeOrder(s) {
     q = Math.max(it.dish ? 1 : 2, Math.min(60, Math.round(q * big)));
     items[it.id] = q; value += q * it.sell; xp += q * it.xp;
   }
+  const free = VILLAGERS.filter(n => !s.orders.some(o => o.who === n));   // one order per villager at a time
   return {
-    who: VILLAGERS[Math.floor(rand(s) * VILLAGERS.length)],
+    who: free[Math.floor(rand(s) * free.length)],
     items, coins: Math.round(value * (1.7 + rand(s) * 0.6) * priceMult(s)), xp: Math.round(xp * 1.5) + 2,
     hearts: Object.keys(items).length, born: s.t,
   };
@@ -513,6 +515,7 @@ export function weather(s) {
   const si = seasonIdx(s);
   if (si === 1) return 'sun';
   if (si === 3) return 'snow';
+  if (s.t < D.SEASON_LEN) return 'clear';   // no showers in the very first spring: new players learn to water by hand
   const slot = Math.floor(s.t / D.RAIN_SLOT), into = s.t - slot * D.RAIN_SLOT;
   return hash(slot) < D.RAIN_CHANCE && into < D.RAIN_LEN ? 'rain' : 'clear';
 }
@@ -601,7 +604,7 @@ const ACH_TEST = {
   order1: s => s.stats.orders >= 1, order25: s => s.stats.orders >= 25, order100: s => s.stats.orders >= 100,
   allLand: s => s.rows >= D.MAX_ROWS && s.cols >= D.MAX_COLS,
   project1: s => D.PROJECTS.some(p => s.proj[p.id].done), festival: s => s.proj.festival.done,
-  year: s => s.stats.seasons >= 4, allCrops: s => D.CROPS.every(c => s.stats.grown[c.id]),
+  year: s => s.stats.harvestSeasons === 15, allCrops: s => D.CROPS.every(c => s.stats.grown[c.id]),
   lvl10: s => s.level >= 10, lvl20: s => s.level >= 20, offline1h: s => s.stats.bestAway >= 3600,
   winterCrop: s => s.stats.winterThrive > 0,
   ribbon1: s => s.ribbons >= 1, gold: s => s.stats.golds >= 1, ribbon24: s => s.ribbons >= 24,

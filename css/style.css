@@ -63,7 +63,7 @@ main { flex: 1; position: relative; min-height: 0; }
 .seed { flex: none; width: 66px; border: 2.5px solid var(--ink); background: var(--card); border-radius: var(--r); padding: 2px 2px 3px; text-align: center; position: relative; box-shadow: 2px 2px 0 rgba(90,59,40,.2); }
 .seed svg { width: 34px; height: 34px; display: block; margin: 0 auto -2px; filter: url(#wob); }
 .seed .nm { font-size: 11px; font-weight: 700; display: block; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.seed .cost { font-size: 11px; display: block; }
+.seed .cost { font-size: 10.5px; display: block; white-space: nowrap; letter-spacing: -.2px; }
 .seed.sel { background: #fff3b8; transform: translateY(-2px); box-shadow: 2px 4px 0 rgba(90,59,40,.3); }
 .seed.locked { opacity: .5; }
 .seed .thr { position: absolute; top: -6px; right: -4px; font-size: 13px; }
@@ -170,7 +170,7 @@ main, .hud, .tabs { position: relative; z-index: 2; }
   .iconBtn { width: 34px; height: 34px; }
   .lvl { min-width: 54px; }
 }
-.toast { padding: 5px 10px; font-size: 13px; pointer-events: auto; }
+.toast { padding: 5px 10px; font-size: 13px; pointer-events: none; }
 .toast b { font-size: 14px; }
 .recipes { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; margin-top: 6px; }
 .recipe { display: flex; align-items: center; gap: 6px; text-align: left; font-weight: 400; }
