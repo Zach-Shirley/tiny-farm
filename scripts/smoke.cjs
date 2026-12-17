@@ -36,7 +36,7 @@ const srv = http.createServer((q, r) => {
       await tap('#sellQuick');
       const coinsAfterSell = await p.evaluate(() => window.__farm.s.coins);
       // fast-forward an hour of play through the rules to see later screens
-      await p.evaluate(() => { const { s, S } = window.__farm; s.coins += 50000; S.addXp(s, 6000); S.buyRow(s); S.buyRow(s); S.buyCol(s); S.hireHelper(s, 0, 'carrot'); S.buyAnimal(s, 'chicken'); S.buyAnimal(s, 'chicken'); S.buyUpgrade(s, 'basket'); s.inv.wheat = 12; S.cook(s, 0, 'bread'); s.coins += 50000; S.buyUpgrade(s, 'greenhouse'); S.plant(s, 1, 'tomato'); S.catchUp(s, 900); s.proj.festival.done = true; S.tick(s, 1); s.inv[s.fair.item] = s.fair.tiers[0] + 2; });
+      await p.evaluate(() => { const { s, S, D } = window.__farm; s.coins += 50000; S.addXp(s, 6000); S.buyRow(s); S.buyRow(s); S.buyCol(s); S.hireHelper(s, 0, 'carrot'); S.buyAnimal(s, 'chicken'); S.buyAnimal(s, 'chicken'); S.buyUpgrade(s, 'basket'); s.inv.wheat = 12; S.cook(s, 0, 'bread'); s.coins += 50000; S.buyUpgrade(s, 'greenhouse'); S.plant(s, 1, 'tomato'); s.coins += 200000; for (const d of D.DECOR.slice(0, 5)) S.buyDecor(s, d.id); S.catchUp(s, 900); s.proj.festival.done = true; S.tick(s, 1); s.inv[s.fair.item] = s.fair.tiers[0] + 2; });
       await p.waitForTimeout(500);
       await p.screenshot({ path: `${OUT}/${name}-2-later.png` });
       for (const t of ['animals', 'village', 'shop', 'barn']) {
@@ -53,7 +53,8 @@ const srv = http.createServer((q, r) => {
       const after = await p.evaluate(() => window.__farm.s.coins);
       const sw = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
       const fair = await p.evaluate(() => { const { s, S } = window.__farm; const g = S.deliverFair(s); return { item: s.fair.item, tiers: s.fair.tiers, gave: g, ribbons: s.ribbons, orderBorn: s.orders.every(o => typeof o.born === 'number') }; });
-      res[name] = { fair, st1, coinsAfterSell, pauseFroze: pausedT === stillT, savedCoins: before, reloadedCoins: after, scrollW: sw, errs };
+      const gate = await p.evaluate(() => { const { s, S } = window.__farm; s.visitTimer = 0; S.tick(s, 1); const v = s.visitors[0]; if (v && v.want) s.inv[v.want] = (s.inv[v.want] || 0) + v.q; const before = s.stats.visitors; const ok = S.serveVisitor(s, 0); return { charm: S.charm(s), decor: Object.keys(s.decor).length, served: ok && s.stats.visitors === before + 1, cards: Object.keys(s.cards).length, yard: !document.getElementById('yard').hidden, yardDecor: document.querySelectorAll('#yard .dec').length }; });
+      res[name] = { gate, fair, st1, coinsAfterSell, pauseFroze: pausedT === stillT, savedCoins: before, reloadedCoins: after, scrollW: sw, errs };
       await ctx.close();
     }
   } catch (e) { res.error = e.stack; }

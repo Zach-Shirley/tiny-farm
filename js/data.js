@@ -149,7 +149,47 @@ export const ACHIEVEMENTS = [
   { id: 'ribbon24',     name: 'Ribbon Wall',       desc: 'Win 24 fair ribbons.' },
   { id: 'glass',        name: 'Under Glass',       desc: 'Build a greenhouse.' },
   { id: 'winterCrop',   name: 'Frost Grower',      desc: 'Harvest a thriving crop in winter.' },
+  { id: 'decor1',       name: 'Homemaker',         desc: 'Put up your first decoration.' },
+  { id: 'decorAll',     name: 'Picture Perfect',   desc: 'Put up every decoration.' },
+  { id: 'visitor1',     name: 'Open Gate',         desc: 'Look after your first visitor.' },
+  { id: 'visitor50',    name: 'Talk of the County', desc: 'Look after 50 visitors.' },
+  { id: 'cards6',       name: 'Pen Pals',          desc: 'Collect 6 different postcards.' },
+  { id: 'cardsAll',     name: 'Postcard Wall',     desc: 'Collect a postcard from every town.' },
 ];
+
+// Decor: one-off buys that make the farm charming. Charm brings visitors sooner, rarer towns, and a small price bonus.
+export const DECOR = [
+  { id: 'scarecrow', name: 'Scarecrow',       cost: 400,   lvl: 3,  charm: 2 },
+  { id: 'flowers',   name: 'Flower Bed',      cost: 2000,  lvl: 5,  charm: 3 },
+  { id: 'bench',     name: 'Garden Bench',    cost: 7000,  lvl: 7,  charm: 4 },
+  { id: 'birdbath',  name: 'Birdbath',        cost: 20000, lvl: 9,  charm: 5 },
+  { id: 'windmill',  name: 'Little Windmill', cost: 60000, lvl: 11, charm: 7 },
+  { id: 'pond',      name: 'Duck Pond',       cost: 150000, lvl: 13, charm: 9 },
+  { id: 'gazebo',    name: 'Gazebo',          cost: 400000, lvl: 15, charm: 11, note: 'Room for one more visitor at the gate.' },
+  { id: 'lanterns',  name: 'Lantern String',  cost: 1e6,   lvl: 17, charm: 13 },
+  { id: 'fountain',  name: 'Fountain',        cost: 2.5e6, lvl: 19, charm: 16 },
+  { id: 'topiary',   name: 'Topiary Hedge',   cost: 6e6,   lvl: 21, charm: 20 },
+  { id: 'statue',    name: 'Giant Pumpkin Statue', cost: 15e6, lvl: 23, charm: 25 },
+  { id: 'balloon',   name: 'Hot-Air Balloon', cost: 40e6,  lvl: 25, charm: 30 },
+];
+export const CHARM_PRICE = 0.001;              // +0.1% sale prices per charm point
+// Visitors come to the farm gate. Each town sends visitors only once the farm has enough charm.
+export const VISIT_LVL = 3, VISIT_EVERY = 600, VISIT_LIFE = 20 * 60, VISIT_CAP = 2;
+export const TOWNS = [
+  { id: 'brookside', name: 'Brookside',    charm: 0 },
+  { id: 'millhaven', name: 'Millhaven',    charm: 0 },
+  { id: 'pebblebay', name: 'Pebble Bay',   charm: 0 },
+  { id: 'foxglove',  name: 'Foxglove',     charm: 5 },
+  { id: 'highmoor',  name: 'Highmoor',     charm: 9 },
+  { id: 'cinderhill', name: 'Cinder Hill', charm: 14 },
+  { id: 'saltmarsh', name: 'Saltmarsh',    charm: 21 },
+  { id: 'larkspur',  name: 'Larkspur',     charm: 30 },
+  { id: 'ironvale',  name: 'Ironvale',     charm: 41 },
+  { id: 'starfall',  name: 'Starfall',     charm: 54 },
+  { id: 'glasswater', name: 'Glasswater',  charm: 70 },
+  { id: 'farcity',   name: 'the Far City', charm: 100 },
+];
+export const VISITOR_NAMES = ['Ada', 'Bo', 'Cass', 'Dot', 'Eli', 'Flo', 'Gus', 'Hal', 'Iris', 'Jem', 'Kit', 'Lou', 'Mo', 'Nell', 'Ozzie', 'Pru', 'Quill', 'Ruby', 'Sid', 'Tess'];
 
 export const ORDER_LIFE = 40 * 60;            // an unfilled order leaves after this many farm seconds
 export const RIBBON_BONUS = 0.02, RIBBON_CAP = 50;   // each fair ribbon: +2% sell prices, up to 50 ribbons

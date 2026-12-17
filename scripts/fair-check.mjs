@@ -1,7 +1,8 @@
-// Every County Fair showcase and every dish order must be something the farm can produce right now.
+// Every County Fair showcase, dish order and visitor wish must be something the farm can produce right now.
 import * as S from '../js/sim.js';
 import * as D from '../js/data.js';
-let fairs = 0, dishOrders = 0, bad = [];
+let fairs = 0, dishOrders = 0, visitors = 0, bad = [];
+const ANIMAL_OF = Object.fromEntries(D.ANIMALS.map(a => [a.product, a.id]));
 for (let trial = 0; trial < 300; trial++) {
   const s = S.newState(1000 + trial);
   s.coins = 1e7; S.addXp(s, 200 + trial * 400);
@@ -18,7 +19,16 @@ for (let trial = 0; trial < 300; trial++) {
     }
     for (const o of s.orders) for (const id of Object.keys(o.items)) if (S.RECIPE[id]) { dishOrders++; if (!S.canProduce(s, S.RECIPE[id])) bad.push(`order ${id} at L${s.level}`); }
     s.orders.length = 0;
+    for (const v of s.visitors) {
+      visitors++;
+      if (!D.TOWNS.some(t => t.id === v.town && t.charm <= S.charm(s))) bad.push(`visitor from ${v.town} at charm ${S.charm(s)}`);
+      const id = v.want; if (!id) continue;
+      const ok = S.RECIPE[id] ? S.canProduce(s, S.RECIPE[id]) : S.CROP[id] ? S.CROP[id].lvl <= s.level : s.animals[ANIMAL_OF[id]]?.n > 0;
+      if (!ok) bad.push(`visitor wants ${id} at L${s.level}`);
+    }
+    s.visitors.length = 0; s.visitTimer = 0;
+    if (k === 20) for (const d of D.DECOR) S.buyDecor(s, d.id);
   }
 }
-console.log(bad.length ? 'FAIL' : 'PASS', JSON.stringify({ fairsChecked: fairs, dishOrdersChecked: dishOrders, bad: bad.slice(0, 5) }));
+console.log(bad.length ? 'FAIL' : 'PASS', JSON.stringify({ fairsChecked: fairs, dishOrdersChecked: dishOrders, visitorsChecked: visitors, bad: bad.slice(0, 5) }));
 process.exit(bad.length ? 1 : 0);

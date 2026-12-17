@@ -14,7 +14,9 @@ const mark = (what) => log.push([s.t, what]);
 const seen = new Set();
 let lastLevel = 1, expired = 0;
 
-const GLASS = !process.env.NOGLASS;   // NOGLASS=1 reproduces the v1.3 bot, which ignored greenhouses
+const GLASS = !process.env.NOGLASS;
+const DECOR = !process.env.NODECOR;    // NODECOR=1: ignore decor and visitors (the v1.4 bot)
+const DECOR_W = +(process.env.DECOR_W || 2);   // how much dearer decor looks than its price when choosing what to buy   // NOGLASS=1 reproduces the v1.3 bot, which ignored greenhouses
 function effRate(c, glass = false) {   // coins per second per tile, watered when we can keep it wet
   const g = S.growMult(s, c, glass && GLASS) * D.WATER_MULT;
   return (S.sellPrice(s, c.id) - S.seedCost(s, c.id)) / (c.grow / g);
@@ -30,6 +32,7 @@ function bestCrop(maxCost = Infinity, glass = false) {
 function neededCrops() {   // crops wanted by orders or the current project, beyond stock
   const need = {};
   for (const o of s.orders) for (const [id, n] of Object.entries(o.items)) if (S.CROP[id]) need[id] = (need[id] || 0) + n;
+  if (DECOR) for (const v of s.visitors) if (v.want && S.CROP[v.want]) need[v.want] = (need[v.want] || 0) + v.q;
   for (const p of D.PROJECTS) {
     const st = s.proj[p.id]; if (st.done || s.level < p.lvl) continue;
     for (const [id, n] of Object.entries(p.items)) if (S.CROP[id]) need[id] = (need[id] || 0) + n - (st.items[id] || 0);
@@ -59,6 +62,7 @@ function purchases() {
   }
   for (const u of D.UPGRADES) if (s.upg[u.id] < u.max && s.level >= u.lvl) add(S.upgCost(s, u.id) * (u.id === 'farmhouse' && profile !== 'idle' ? 3 : u.id === 'greenhouse' && process.env.GLASSFIRST ? 0.25 : 1), () => S.buyUpgrade(s, u.id), u.id);
   for (const a of D.ANIMALS) if (s.level >= a.lvl && s.animals[a.id].n < S.homeCap(s, a.id)) add(S.animalCost(s, a.id) * (projKeep(a.product) > 0 ? 0.3 : 1.2), () => S.buyAnimal(s, a.id), a.id);
+  if (DECOR) for (const d of D.DECOR) if (!s.decor[d.id] && s.level >= d.lvl) add(d.cost * DECOR_W, () => S.buyDecor(s, d.id), 'decor');
   return out.sort((a, b) => a.cost - b.cost);
 }
 
@@ -75,6 +79,8 @@ function visit() {
   }
   // discard orders that need an animal product we can't make quickly (rare) - keep simple: discard if open > 15 min
   S.deliverFair(s);
+  if (DECOR) for (let k = s.visitors.length - 1; k >= 0; k--) S.serveVisitor(s, k);
+  else s.visitors.length = 0;   // the old bot never meets visitors
   // kitchen: cook the best-margin dish and keep two batches of its ingredients
   const cookKeep = {};
   if (S.kitchenOpen(s) && !process.env.NOCOOK) {
@@ -87,7 +93,7 @@ function visit() {
   }
   // sell everything not needed
   for (const id of Object.keys(s.inv)) {
-    const keep = S.reservedFor(s, id) + projKeep(id) + S.fairNeed(s, id) + (cookKeep[id] || 0) + (D.FEED_FROM[id] && s.proj.mill.done ? 20 : 0);
+    const keep = S.reservedFor(s, id) + (DECOR ? S.visitorWant(s, id) : 0) + projKeep(id) + S.fairNeed(s, id) + (cookKeep[id] || 0) + (D.FEED_FROM[id] && s.proj.mill.done ? 20 : 0);
     if (s.inv[id] > keep) S.sell(s, id, s.inv[id] - keep);
   }
   // broke: sell what orders reserved rather than sit idle
@@ -148,6 +154,7 @@ while (s.t < end) {
     if (e.type === 'ach') mark('ach ' + e.name);
     if (e.type === 'orderLeft') expired++;
     if (e.type === 'ribbon' && e.tier === 3) mark('fair gold');
+    if (e.type === 'visitor' && e.first) mark('postcard ' + e.town);
   }
   s.ev.length = 0;
   for (const [k, cond] of [['first helper', S.helperCount(s) >= 1], ['all land', s.rows === 8 && s.cols === 6], ['8 helpers', S.helperCount(s) === 8],
@@ -158,6 +165,7 @@ while (s.t < end) {
 const hm = (t) => `${Math.floor(t / 3600)}h${String(Math.floor(t % 3600 / 60)).padStart(2, '0')}`;
 console.log(`cooked=${s.stats.cooked} profile=${profile}  played ${hours}h  level=${s.level} coins=${S.fmt(s.coins)} earned=${S.fmt(s.stats.earned)} orders=${s.stats.orders} hearts=${s.hearts} ach=${Object.keys(s.ach).length}/${D.ACHIEVEMENTS.length}`);
 for (const [t, w] of log) if (!w.startsWith('ach') || process.argv.includes('--ach')) console.log(hm(t).padEnd(6), w);
+console.log('decor:', D.DECOR.filter(d => s.decor[d.id]).length + '/' + D.DECOR.length, 'charm:', S.charm(s), 'visitors served:', s.stats.visitors, 'postcards:', Object.keys(s.cards).length + '/' + D.TOWNS.length);
 console.log('ribbons:', s.ribbons, 'golds:', s.stats.golds, 'orders expired:', expired);
 console.log('projects:', D.PROJECTS.map(p => `${p.id}:${s.proj[p.id].done ? 'done' : Math.round(100 * s.proj[p.id].coins / p.coins) + '%c'}`).join(' '));
 console.log('upgrades:', JSON.stringify(s.upg), 'animals:', D.ANIMALS.map(a => a.id + s.animals[a.id].n).join(' '), 'helpers:', s.helpers.map(h => h ? h.lvl : '-').join(''));

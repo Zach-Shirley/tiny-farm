@@ -29,7 +29,8 @@ export function newState(nowMs = Date.now()) {
     millAuto: true,
     fair: null, ribbons: 0,
     kitchen: { slots: [{ r: null, left: 0, rep: true }] },
-    stats: { harvested: 0, watered: 0, planted: 0, earned: 0, orders: 0, products: 0, cooked: 0, golds: 0, seasons: 0, grown: {}, bestAway: 0, winterThrive: 0 },
+    decor: {}, visitors: [], visitTimer: 90, cards: {},
+    stats: { visitors: 0, harvested: 0, watered: 0, planted: 0, earned: 0, orders: 0, products: 0, cooked: 0, golds: 0, seasons: 0, grown: {}, bestAway: 0, winterThrive: 0 },
     ach: {},
     tut: 0,
     lastSeen: nowMs,
@@ -69,6 +70,8 @@ export function load(json, nowMs = Date.now()) {
   o.kitchen.slots = o.kitchen.slots.filter(k => k && typeof k === 'object').map(k => fill(k, { r: null, left: 0, rep: true }));
   syncSlots(o);
   if (Array.isArray(o.orders)) for (const od of o.orders) if (typeof od.born !== 'number') od.born = o.t;
+  if (!Array.isArray(o.visitors)) o.visitors = [];
+  o.visitors = o.visitors.filter(v => v && D.TOWNS.some(t => t.id === v.town) && (!v.want || CROP[v.want] || D.PRODUCTS[v.want]));
   o.ev = [];
   o.v = SAVE_VERSION;
   return o;
@@ -97,7 +100,8 @@ export function growMult(s, crop, glass = false) {
   return m;
 }
 export const moistDur = (s) => (D.BASE_MOIST + 60 * s.upg.sprinkler) * (s.proj.well.done ? 2 : 1);
-export const priceMult = (s) => (1 + 0.08 * s.upg.market) * (s.proj.stall.done ? 1.15 : 1) * (1 + D.RIBBON_BONUS * Math.min(s.ribbons, D.RIBBON_CAP));
+export const charm = (s) => D.DECOR.reduce((a, d) => a + (s.decor[d.id] ? d.charm : 0), 0);
+export const priceMult = (s) => (1 + 0.08 * s.upg.market) * (s.proj.stall.done ? 1.15 : 1) * (1 + D.RIBBON_BONUS * Math.min(s.ribbons, D.RIBBON_CAP)) * (1 + D.CHARM_PRICE * charm(s));
 export function sellPrice(s, id) {
   const c = CROP[id];
   if (c) return Math.round(c.sell * priceMult(s) * (thrives(s, c) ? D.THRIVE_PRICE : 1));
@@ -134,8 +138,12 @@ export function timeLeft(s, i) {
 export function reservedFor(s, id) {          // items needed by open orders
   let n = 0; for (const o of s.orders) n += o.items[id] || 0; return n;
 }
+// what visitors at the gate want; "sell all" keeps it, but projects and cooking may still use it
+export function visitorWant(s, id) {
+  let n = 0; for (const v of s.visitors) if (v.want === id) n += v.q; return n;
+}
 export function invValue(s, keepOrders = true) {
-  let v = 0; for (const [id, n] of Object.entries(s.inv)) v += Math.max(0, n - (keepOrders ? reservedFor(s, id) : 0)) * sellPrice(s, id);
+  let v = 0; for (const [id, n] of Object.entries(s.inv)) v += Math.max(0, n - (keepOrders ? reservedFor(s, id) + visitorWant(s, id) : 0)) * sellPrice(s, id);
   return v;
 }
 
@@ -200,7 +208,7 @@ export function sell(s, id, n) {
 }
 export function sellAll(s, keepOrders = true) {
   let v = 0;
-  for (const id of Object.keys(s.inv)) v += sell(s, id, (s.inv[id] || 0) - (keepOrders ? reservedFor(s, id) : 0));
+  for (const id of Object.keys(s.inv)) v += sell(s, id, (s.inv[id] || 0) - (keepOrders ? reservedFor(s, id) + visitorWant(s, id) : 0));
   return v;
 }
 export function buyRow(s) {
@@ -378,6 +386,57 @@ export function deliverFair(s) {
   return give;
 }
 
+// ---------- decor and visitors ----------
+export const DEC = Object.fromEntries(D.DECOR.map(d => [d.id, d]));
+export const visitCap = (s) => D.VISIT_CAP + (s.decor.gazebo ? 1 : 0);
+export const visitEvery = (s) => D.VISIT_EVERY / (1 + charm(s) / 25);
+export const visitsOpen = (s) => s.level >= D.VISIT_LVL;
+export const townsOpen = (s) => D.TOWNS.filter(t => t.charm <= charm(s));
+export function buyDecor(s, id) {
+  const d = DEC[id]; if (!d || s.decor[id] || s.level < d.lvl || s.coins < d.cost) return false;
+  s.coins -= d.cost; s.decor[id] = 1; s.visitTimer = Math.min(s.visitTimer, 30); return true;
+}
+function makeVisitor(s) {
+  const towns = townsOpen(s);
+  // towns you have no postcard from yet are three times as likely
+  const tw = towns.map(t => s.cards[t.id] ? 1 : 3), tot = tw.reduce((a, b) => a + b, 0);
+  let r = rand(s) * tot, ti = 0; for (; ti < towns.length - 1; ti++) { r -= tw[ti]; if (r <= 0) break; }
+  const v = { name: D.VISITOR_NAMES[Math.floor(rand(s) * D.VISITOR_NAMES.length)], town: towns[ti].id, want: null, q: 0, coins: 0, born: s.t };
+  if (rand(s) < 0.3) {   // a sightseer: just wants to look around, and tips
+    const top = Math.max(...unlockedCrops(s).map(c => sellPrice(s, c.id)));
+    v.coins = Math.round(top * (2 + charm(s) / 20));
+    return v;
+  }
+  const pool = [];
+  for (const c of unlockedCrops(s)) pool.push({ id: c.id, w: thrives(s, c) ? 2 : offSeason(s, c) ? 0.3 : 1, q: [3, 8] });
+  for (const a of D.ANIMALS) if (s.animals[a.id].n > 0) pool.push({ id: a.product, w: 1.2, q: [2, 4] });
+  for (const rc of unlockedRecipes(s)) if (kitchenOpen(s) && canProduce(s, rc)) pool.push({ id: rc.id, w: 0.8, q: [1, 2] });
+  let tw2 = pool.reduce((a, x) => a + x.w, 0), r2 = rand(s) * tw2, k = 0;
+  for (; k < pool.length - 1; k++) { r2 -= pool[k].w; if (r2 <= 0) break; }
+  const it = pool[k];
+  v.want = it.id; v.q = it.q[0] + Math.floor(rand(s) * (it.q[1] - it.q[0] + 1));
+  v.coins = Math.round(v.q * sellPrice(s, it.id) * (1.8 + charm(s) / 150));
+  return v;
+}
+export const canServe = (s, k) => { const v = s.visitors[k]; return !!v && (!v.want || (s.inv[v.want] || 0) >= v.q); };
+export function serveVisitor(s, k) {
+  if (!canServe(s, k)) return false;
+  const v = s.visitors[k];
+  if (v.want) { s.inv[v.want] -= v.q; if (!s.inv[v.want]) delete s.inv[v.want]; }
+  addCoins(s, v.coins); addXp(s, 5 + Math.round(charm(s) / 4));
+  const first = !s.cards[v.town];
+  s.cards[v.town] = (s.cards[v.town] || 0) + 1; s.stats.visitors++;
+  s.visitors.splice(k, 1); s.visitTimer = Math.min(s.visitTimer, 20);
+  emit(s, { type: 'visitor', name: v.name, town: v.town, coins: v.coins, first });
+  return true;
+}
+function visitorTick(s, dt) {
+  for (let k = s.visitors.length - 1; k >= 0; k--) if (s.t - s.visitors[k].born >= D.VISIT_LIFE) s.visitors.splice(k, 1);
+  if (!visitsOpen(s) || s.visitors.length >= visitCap(s)) return;
+  s.visitTimer -= dt;
+  if (s.visitTimer <= 0) { const v = makeVisitor(s); s.visitors.push(v); s.visitTimer = visitEvery(s) * (0.7 + rand(s) * 0.6); emit(s, { type: 'visitorCame', name: v.name, town: v.town }); }
+}
+
 // ---------- orders ----------
 const VILLAGERS = ['Granny Wren', 'Baker Tom', 'Little Ivy', 'Mayor Pell', 'Doc Alder', 'Chef Rosa', 'Old Barley', 'Teacher Lin', 'Smith Ada', 'Fisher Moss'];
 function makeOrder(s) {
@@ -476,6 +535,7 @@ export function tick(s, dt) {
     if (s.t - (o.born ?? s.t) >= D.ORDER_LIFE) { s.orders.splice(k, 1); s.orderTimer = Math.min(s.orderTimer, 8); emit(s, { type: 'orderLeft', who: o.who }); }
   }
   ensureFair(s);
+  visitorTick(s, dt);
   if (s.orders.length < orderSlots(s)) {
     s.orderTimer -= dt;
     if (s.orderTimer <= 0) { s.orders.push(makeOrder(s)); s.orderTimer = 25; }
@@ -514,6 +574,9 @@ const ACH_TEST = {
   winterCrop: s => s.stats.winterThrive > 0,
   ribbon1: s => s.ribbons >= 1, gold: s => s.stats.golds >= 1, ribbon24: s => s.ribbons >= 24,
   glass: s => greenRows(s) > 0,
+  decor1: s => charm(s) > 0, decorAll: s => D.DECOR.every(d => s.decor[d.id]),
+  visitor1: s => s.stats.visitors >= 1, visitor50: s => s.stats.visitors >= 50,
+  cards6: s => Object.keys(s.cards).length >= 6, cardsAll: s => D.TOWNS.every(t => s.cards[t.id]),
   chef1: s => s.stats.cooked >= 1, chef100: s => s.stats.cooked >= 100,
 };
 export function checkAch(s) {
