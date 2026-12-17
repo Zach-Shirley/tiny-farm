@@ -36,7 +36,7 @@ const srv = http.createServer((q, r) => {
       await tap('#sellQuick');
       const coinsAfterSell = await p.evaluate(() => window.__farm.s.coins);
       // fast-forward an hour of play through the rules to see later screens
-      await p.evaluate(() => { const { s, S } = window.__farm; s.coins += 50000; S.addXp(s, 4000); S.buyRow(s); S.buyRow(s); S.buyCol(s); S.hireHelper(s, 0, 'carrot'); S.buyAnimal(s, 'chicken'); S.buyAnimal(s, 'chicken'); S.buyUpgrade(s, 'basket'); S.catchUp(s, 900); });
+      await p.evaluate(() => { const { s, S } = window.__farm; s.coins += 50000; S.addXp(s, 4000); S.buyRow(s); S.buyRow(s); S.buyCol(s); S.hireHelper(s, 0, 'carrot'); S.buyAnimal(s, 'chicken'); S.buyAnimal(s, 'chicken'); S.buyUpgrade(s, 'basket'); s.inv.wheat = 12; S.cook(s, 0, 'bread'); S.catchUp(s, 900); });
       await p.waitForTimeout(500);
       await p.screenshot({ path: `${OUT}/${name}-2-later.png` });
       for (const t of ['animals', 'village', 'shop', 'barn']) {

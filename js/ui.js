@@ -75,6 +75,8 @@ function handleEvents() {
       const un = [...e.crops.map(n => n + ' seeds'), ...e.animals.map(n => n + 's')];
       if (e.level === 2) un.push('the village board');
       if (e.level === D.HELPER_UNLOCK_LVL) un.push('helpers (Shop)');
+      if (e.level === D.KITCHEN_LVL) un.push('the kitchen (Barn)');
+      un.push(...D.RECIPES.filter(r => r.lvl === e.level && r.lvl > D.KITCHEN_LVL).map(r => D.PRODUCTS[r.id].name + ' recipe'));
       toast(`<b>Level ${e.level}!</b>${un.length ? '<br>Unlocked: ' + un.join(', ') : ''}`, 4500);
     } else if (e.type === 'ach') { sfx.ach(); toast(`🏅 <b>${e.name}</b> <small>${D.ACHIEVEMENTS.find(a => a.id === e.id).desc}</small>`, 2600); }
     else if (e.type === 'order') { sfx.coin(); toast(`${e.who} says thank you! +${fmt(e.coins)} coins, +${e.hearts} ♥`); }
@@ -386,9 +388,32 @@ function shopHtml() {
   return h;
 }
 
+function kitchenHtml() {
+  if (!S.kitchenOpen(s)) return `<div class="card muted">The kitchen opens at level ${D.KITCHEN_LVL}: cook crops and animal goods into dishes worth more.</div>`;
+  let h = '';
+  const recs = S.unlockedRecipes(s), next = D.RECIPES.find(r => r.lvl > s.level);
+  const ing = (r) => Object.entries(r.items).map(([id, n]) => `<span class="need ${(s.inv[id] || 0) - S.reservedFor(s, id) >= n ? 'ok' : 'no'}">${ic(id)}${n}</span>`).join('');
+  for (let k = 0; k < S.stoveCount(s); k++) {
+    const sl = s.kitchen.slots[k] || { r: null };
+    if (sl.r) {
+      const r = S.RECIPE[sl.r];
+      h += `<div class="card rowC"><span class="art" style="width:52px;height:52px">${A.svg(A.itemIcon(sl.r))}</span><div class="grow1"><b>Stove ${k + 1}: ${nameOf(sl.r)}</b> <small>${fmtTime(sl.left)} left</small>
+        <div class="tbar"><i style="width:${(1 - sl.left / r.time) * 100}%;background:var(--gold)"></i></div>
+        <label style="font-size:13px"><input type="checkbox" data-act="cookRep" data-arg="${k}" ${sl.rep ? 'checked' : ''}> keep cooking while there are ingredients</label></div></div>`;
+    } else {
+      h += `<div class="card"><b>Stove ${k + 1}</b> <small>idle: pick a dish</small><div class="recipes">${recs.map(r => `<button class="btn small recipe" data-act="cook" data-arg="${k}:${r.id}" ${S.canCook(s, r.id) ? '' : 'disabled'}>
+        <span class="ic" style="width:30px;height:30px">${A.svg(A.itemIcon(r.id))}</span><span class="grow1"><b>${nameOf(r.id)}</b> ${coinsTxt(S.sellPrice(s, r.id))} · ${fmtTime(r.time)}<br>${ing(r)}</span></button>`).join('')}</div></div>`;
+    }
+  }
+  h += `<small class="muted" style="display:block;margin:-4px 2px 8px">Cooking leaves alone anything open orders or the current village project still need.</small>`;
+  if (next) h += `<div class="card muted"><small>Next recipe: ${nameOf(next.id)} at level ${next.lvl}.</small></div>`;
+  return h;
+}
+
 function barnHtml() {
   const v = S.invValue(s, true), vAll = S.invValue(s, false);
-  let h = `<div class="secTitle">Barn <small>worth ${coinsTxt(vAll)}</small></div>`;
+  let h = `<div class="secTitle">Kitchen <small>${S.kitchenOpen(s) ? `${S.stoveCount(s)} stove${S.stoveCount(s) > 1 ? 's' : ''}` : ''}</small></div>` + kitchenHtml();
+  h += `<div class="secTitle">Barn <small>worth ${coinsTxt(vAll)}</small></div>`;
   const items = Object.entries(s.inv).filter(([, n]) => n > 0);
   if (!items.length) h += `<div class="card muted">Empty. Harvested crops and animal goods are stored here.</div>`;
   else {
@@ -434,6 +459,7 @@ document.querySelector('main').addEventListener('click', (e) => {
     case 'sellEvery': { const v = S.sellAll(s, false); ok = v > 0; if (ok) floater('+' + fmt(v), e.clientX, e.clientY); break; }
     case 'sell1': { const v = S.sell(s, arg, 1); ok = v > 0; if (ok) floater('+' + fmt(v), e.clientX, e.clientY); break; }
     case 'sellN': { const v = S.sell(s, arg, s.inv[arg] || 0); ok = v > 0; if (ok) floater('+' + fmt(v), e.clientX, e.clientY); break; }
+    case 'cook': { const [k, id] = arg.split(':'); ok = S.cook(s, +k, id); break; }
     case 'mute': setMuted(!muted); syncMute(); break;
     case 'reset': modal('<h2>Start a new farm?</h2><p>This wipes your farm, coins and achievements in this browser. It can\'t be undone.</p>', [{ label: 'Keep my farm', primary: true }, { label: 'Wipe and restart', fn: () => { localStorage.removeItem(SAVE_KEY); wiping = true; location.reload(); } }]); return;
   }
@@ -445,6 +471,7 @@ document.querySelector('main').addEventListener('change', (e) => {
   if (a === 'seedSel') { S.setHelperSeed(s, +arg, el.value); rowTagKey = ''; }
   if (a === 'helperSell') s.helpers[+arg].sell = el.checked;
   if (a === 'millAuto') s.millAuto = el.checked;
+  if (a === 'cookRep') { const sl = s.kitchen.slots[+arg]; if (sl) sl.rep = el.checked; }
   pressing = false; panelKey = ''; render(true); save();
 });
 function bestHelperSeed() {
@@ -462,6 +489,9 @@ function renderBadges() {
   if (s.level >= D.HELPER_UNLOCK_LVL && S.helperCount(s) < s.rows && s.coins >= D.HELPER_COST(S.helperCount(s))) shop++;
   for (const u of D.UPGRADES) if (s.level >= u.lvl && s.upg[u.id] < u.max && s.coins >= S.upgCost(s, u.id)) shop++;
   set('b-shop', shop);
+  let idle = 0;
+  if (S.kitchenOpen(s)) for (let k = 0; k < S.stoveCount(s); k++) if (!s.kitchen.slots[k]?.r && S.unlockedRecipes(s).some(r => S.canCook(s, r.id))) idle++;
+  set('b-barn', idle);
 }
 
 // ---------- main loop ----------

@@ -10,8 +10,9 @@ Plant, water and harvest crops on a small plot that grows. Crops grow in real ti
 - Wet soil grows crops twice as fast. Drag across the field to plant, water or harvest many patches at once.
 - 8 helpers (one per row) who pick, replant and water, and sell their picks if you let them.
 - 5 animals that eat feed. The Old Mill turns wheat and corn into feed.
+- A kitchen with 8 recipes (bread to truffle pie) that cook in real time, offline too, and repeat while ingredients last. Up to 4 stoves.
 - A village board of orders, and 6 village projects that make up the long arc.
-- 26 achievements, offline progress (2 hours at first, up to 12), autosave.
+- 28 achievements, offline progress (2 hours at first, up to 12), autosave.
 
 ## Tech
 
@@ -26,6 +27,7 @@ No build step and no dependencies: plain ES modules served as static files.
 ## Checks
 
 - `node scripts/sim-player.mjs <mixed|active|casual> [hours]` plays the real rules with a simulated player and prints when milestones land.
+- `node scripts/save-compat.mjs` loads a real v1 save (`scripts/fixtures/v1-save.json`) with the current rules and plays on.
 - `node scripts/smoke.cjs <folder with node_modules/playwright>` plays the page in headless, muted Chromium at 375x812 touch and at desktop size.
 
 All rights reserved; source is public to read.

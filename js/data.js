@@ -53,7 +53,28 @@ export const PRODUCTS = {
   wool:    { name: 'Wool',    sell: 170,  xp: 5 },
   honey:   { name: 'Honey',   sell: 280,  xp: 6 },
   truffle: { name: 'Truffle', sell: 950,  xp: 14 },
+  // kitchen dishes
+  bread:   { name: 'Bread',        sell: 75,   xp: 3 },
+  jam:     { name: 'Jam',          sell: 400,  xp: 8 },
+  cheese:  { name: 'Cheese',       sell: 340,  xp: 8 },
+  soup:    { name: 'Pumpkin Soup', sell: 1050, xp: 16 },
+  sweater: { name: 'Sweater',      sell: 780,  xp: 14 },
+  cake:    { name: 'Honey Cake',   sell: 1100, xp: 18 },
+  sorbet:  { name: 'Melon Sorbet', sell: 2500, xp: 28 },
+  pie:     { name: 'Truffle Pie',  sell: 3500, xp: 36 },
 };
+// Kitchen recipes: ingredients are used when cooking starts; the dish goes to the barn when done.
+export const KITCHEN_LVL = 8;
+export const RECIPES = [
+  { id: 'bread',   lvl: 8,  time: 120, items: { wheat: 3 } },
+  { id: 'jam',     lvl: 9,  time: 180, items: { strawberry: 4 } },
+  { id: 'cheese',  lvl: 10, time: 240, items: { milk: 3 } },
+  { id: 'soup',    lvl: 12, time: 300, items: { pumpkin: 2, milk: 2 } },
+  { id: 'sweater', lvl: 13, time: 360, items: { wool: 3 } },
+  { id: 'cake',    lvl: 15, time: 420, items: { honey: 2, egg: 2, wheat: 3 } },
+  { id: 'sorbet',  lvl: 16, time: 360, items: { melon: 2, honey: 1 } },
+  { id: 'pie',     lvl: 19, time: 600, items: { truffle: 1, garlic: 3, wheat: 2 } },
+];
 export const STORE_PER_ANIMAL = 6;   // products an animal can hold before it stops producing
 export const FEED_PRICE = 3;
 export const FEED_FROM = { wheat: 3, corn: 6 };   // the mill turns crops into feed
@@ -68,6 +89,7 @@ export const UPGRADES = [
   { id: 'farmhouse',  name: 'Cosy Farmhouse',   desc: 'Offline progress lasts 1 hour longer per level (starts at 2h).', base: 250, grow: 2.2, max: 10, lvl: 3 },
   { id: 'coop',       name: 'Bigger Homes',     desc: 'Every animal home holds 2 more animals.',    base: 600,  grow: 2.6, max: 6,  lvl: 5 },
   { id: 'feedbin',    name: 'Feed Bin',         desc: 'Holds 40 more feed per level (starts at 40).', base: 150, grow: 2,  max: 10, lvl: 4 },
+  { id: 'stove',      name: 'Kitchen Stove',    desc: 'One more dish cooking at once (starts with 1).', base: 2500, grow: 4, max: 3, lvl: 8 },
   { id: 'seedbag',    name: 'Seed Club',        desc: 'Seeds cost 6% less per level.',               base: 500,  grow: 2.4, max: 8,  lvl: 6 },
 ];
 
@@ -119,6 +141,8 @@ export const ACHIEVEMENTS = [
   { id: 'lvl10',        name: 'Green Thumb',       desc: 'Reach farm level 10.' },
   { id: 'lvl20',        name: 'Master Farmer',     desc: 'Reach farm level 20.' },
   { id: 'offline1h',    name: 'Welcome Home',      desc: 'Come back after an hour away.' },
+  { id: 'chef1',        name: 'Home Cook',         desc: 'Cook your first dish.' },
+  { id: 'chef100',      name: 'Village Chef',      desc: 'Cook 100 dishes.' },
   { id: 'winterCrop',   name: 'Frost Grower',      desc: 'Harvest a thriving crop in winter.' },
 ];
 

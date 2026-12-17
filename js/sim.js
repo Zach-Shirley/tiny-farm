@@ -5,6 +5,7 @@ export const SAVE_VERSION = 1;
 export const CROP = Object.fromEntries(D.CROPS.map(c => [c.id, c]));
 export const ANIMAL = Object.fromEntries(D.ANIMALS.map(a => [a.id, a]));
 export const PROJECT = Object.fromEntries(D.PROJECTS.map(p => [p.id, p]));
+export const RECIPE = Object.fromEntries(D.RECIPES.map(r => [r.id, r]));
 export const UPG = Object.fromEntries(D.UPGRADES.map(u => [u.id, u]));
 const TILES = D.MAX_ROWS * D.MAX_COLS;
 
@@ -26,7 +27,8 @@ export function newState(nowMs = Date.now()) {
     hearts: 0,
     proj: Object.fromEntries(D.PROJECTS.map(p => [p.id, { coins: 0, items: {}, done: false }])),
     millAuto: true,
-    stats: { harvested: 0, watered: 0, planted: 0, earned: 0, orders: 0, products: 0, seasons: 0, grown: {}, bestAway: 0, winterThrive: 0 },
+    kitchen: { slots: [{ r: null, left: 0, rep: true }] },
+    stats: { harvested: 0, watered: 0, planted: 0, earned: 0, orders: 0, products: 0, cooked: 0, seasons: 0, grown: {}, bestAway: 0, winterThrive: 0 },
     ach: {},
     tut: 0,
     lastSeen: nowMs,
@@ -62,6 +64,9 @@ export function load(json, nowMs = Date.now()) {
   while (o.helpers.length < D.MAX_ROWS) o.helpers.push(null);
   for (const h of o.helpers) if (h) fill(h, { lvl: 1, seed: 'turnip', acc: 0, sell: true });
   for (const t of o.tiles) if (t.c && !CROP[t.c]) { t.c = null; t.p = 0; }
+  if (!Array.isArray(o.kitchen.slots)) o.kitchen.slots = [];
+  o.kitchen.slots = o.kitchen.slots.filter(k => k && typeof k === 'object').map(k => fill(k, { r: null, left: 0, rep: true }));
+  syncSlots(o);
   o.ev = [];
   o.v = SAVE_VERSION;
   return o;
@@ -292,12 +297,51 @@ function checkProjects(s) {
   }
 }
 
+// ---------- kitchen ----------
+export const stoveCount = (s) => 1 + s.upg.stove;
+export const kitchenOpen = (s) => s.level >= D.KITCHEN_LVL;
+export const unlockedRecipes = (s) => D.RECIPES.filter(r => r.lvl <= s.level);
+function syncSlots(s) { while (s.kitchen.slots.length < stoveCount(s)) s.kitchen.slots.push({ r: null, left: 0, rep: true }); }
+// how many of an item cooking may use: leave what open orders need
+const spare = (s, id) => Math.max(0, (s.inv[id] || 0) - reservedFor(s, id) - projectReserve(s, id));
+export function canCook(s, id) {
+  const r = RECIPE[id]; if (!r || r.lvl > s.level || !kitchenOpen(s)) return false;
+  return Object.entries(r.items).every(([it, n]) => spare(s, it) >= n);
+}
+export function cook(s, k, id) {
+  syncSlots(s);
+  const sl = s.kitchen.slots[k]; if (!sl || k >= stoveCount(s) || sl.r && sl.left > 0 || !canCook(s, id)) return false;
+  for (const [it, n] of Object.entries(RECIPE[id].items)) { s.inv[it] -= n; if (!s.inv[it]) delete s.inv[it]; }
+  sl.r = id; sl.left = RECIPE[id].time; return true;
+}
+export function stopCooking(s, k) { const sl = s.kitchen.slots[k]; if (!sl || !sl.r) return false; sl.rep = false; if (sl.left <= 0) sl.r = null; return true; }
+function kitchenTick(s, dt) {
+  if (!kitchenOpen(s)) return;
+  syncSlots(s);
+  for (let k = 0; k < stoveCount(s); k++) {
+    const sl = s.kitchen.slots[k]; if (!sl.r) continue;
+    let t = dt;
+    while (sl.r && t > 0) {
+      if (sl.left > 0) { const d = Math.min(t, sl.left); sl.left -= d; t -= d; if (sl.left > 0) break;
+        const id = sl.r; s.inv[id] = (s.inv[id] || 0) + 1; s.stats.cooked++; addXp(s, D.PRODUCTS[id].xp); }
+      // finished: cook again if set to repeat and there are ingredients, else the stove goes idle
+      const id = sl.r;
+      if (!(sl.rep && canCook(s, id) && cookNow(s, sl, id))) { sl.r = null; sl.left = 0; }
+    }
+  }
+}
+function cookNow(s, sl, id) {
+  for (const [it, n] of Object.entries(RECIPE[id].items)) { s.inv[it] -= n; if (!s.inv[it]) delete s.inv[it]; }
+  sl.left = RECIPE[id].time; return true;
+}
+
 // ---------- orders ----------
 const VILLAGERS = ['Granny Wren', 'Baker Tom', 'Little Ivy', 'Mayor Pell', 'Doc Alder', 'Chef Rosa', 'Old Barley', 'Teacher Lin', 'Smith Ada', 'Fisher Moss'];
 function makeOrder(s) {
   const pool = [];
   for (const c of unlockedCrops(s)) pool.push({ id: c.id, w: thrives(s, c) ? 3 : offSeason(s, c) ? 0.6 : 1.4, per: c.grow, sell: c.sell, xp: c.xp });
   for (const a of D.ANIMALS) if (s.animals[a.id].n > 0) pool.push({ id: a.product, w: 1.6, per: a.every / s.animals[a.id].n, sell: D.PRODUCTS[a.product].sell, xp: D.PRODUCTS[a.product].xp });
+  for (const r of unlockedRecipes(s)) if (kitchenOpen(s)) pool.push({ id: r.id, w: 0.7, per: r.time * 2, sell: D.PRODUCTS[r.id].sell, xp: D.PRODUCTS[r.id].xp, dish: true });
   const kinds = 1 + (rand(s) < 0.55 ? 1 : 0) + (s.level >= 6 && rand(s) < 0.4 ? 1 : 0);
   const items = {}; let value = 0, xp = 0;
   const big = s.proj.bridge.done ? 1.3 : 1;
@@ -307,8 +351,8 @@ function makeOrder(s) {
     const it = pool.splice(pick, 1)[0];
     const plots = s.rows * s.cols;
     const isProduct = !CROP[it.id];
-    let q = isProduct ? (2 + rand(s) * 4) * Math.max(1, 60 / it.per) : (plots * 0.5 + rand(s) * plots * 0.6) * Math.min(1.6, 90 / it.per + 0.35);
-    q = Math.max(2, Math.min(60, Math.round(q * big)));
+    let q = it.dish ? 1 + rand(s) * 2.5 : isProduct ? (2 + rand(s) * 4) * Math.max(1, 60 / it.per) : (plots * 0.5 + rand(s) * plots * 0.6) * Math.min(1.6, 90 / it.per + 0.35);
+    q = Math.max(it.dish ? 1 : 2, Math.min(60, Math.round(q * big)));
     items[it.id] = q; value += q * it.sell; xp += q * it.xp;
   }
   return {
@@ -370,6 +414,7 @@ export function tick(s, dt) {
       if (spare > 0) mill(s, id, spare);
     }
   }
+  kitchenTick(s, dt);
   // animals
   for (const a of D.ANIMALS) {
     const st = s.animals[a.id]; if (!st.n) continue;
@@ -419,6 +464,7 @@ const ACH_TEST = {
   year: s => s.stats.seasons >= 4, allCrops: s => D.CROPS.every(c => s.stats.grown[c.id]),
   lvl10: s => s.level >= 10, lvl20: s => s.level >= 20, offline1h: s => s.stats.bestAway >= 3600,
   winterCrop: s => s.stats.winterThrive > 0,
+  chef1: s => s.stats.cooked >= 1, chef100: s => s.stats.cooked >= 100,
 };
 export function checkAch(s) {
   for (const a of D.ACHIEVEMENTS) if (!s.ach[a.id] && ACH_TEST[a.id]?.(s)) { s.ach[a.id] = Math.round(s.t); emit(s, { type: 'ach', id: a.id, name: a.name }); }

@@ -60,18 +60,33 @@ function purchases() {
   return out.sort((a, b) => a.cost - b.cost);
 }
 
+const born = new WeakMap();
 function visit() {
   let taps = P.taps;
   // harvest
   if (s.upg.basket) S.harvestAll(s);
   else for (let i = 0; i < s.tiles.length && taps > 0; i++) if (S.harvest(s, i)) taps--;
   S.collectAll(s);
-  // orders
-  for (let k = s.orders.length - 1; k >= 0; k--) S.fillOrder(s, k);
+  // orders: fill what we can; turn down any that has sat for 20 minutes
+  for (let k = s.orders.length - 1; k >= 0; k--) {
+    if (S.fillOrder(s, k)) continue;
+    const o = s.orders[k]; if (!born.has(o)) born.set(o, s.t);
+    if (s.t - born.get(o) > 1200) S.discardOrder(s, k);
+  }
   // discard orders that need an animal product we can't make quickly (rare) - keep simple: discard if open > 15 min
+  // kitchen: cook the best-margin dish and keep two batches of its ingredients
+  const cookKeep = {};
+  if (S.kitchenOpen(s) && !process.env.NOCOOK) {
+    const margin = (r) => (S.sellPrice(s, r.id) - Object.entries(r.items).reduce((a, [it, n]) => a + n * S.sellPrice(s, it), 0)) / r.time;
+    const recs = S.unlockedRecipes(s).filter(r => Object.keys(r.items).every(it => S.CROP[it] || s.animals[Object.values(S.ANIMAL).find(a => a.product === it)?.id]?.n));
+    const ordered = (r) => s.orders.some(o => o.items[r.id] > (s.inv[r.id] || 0)) ? 1 : 0;
+    recs.sort((a, b) => ordered(b) - ordered(a) || margin(b) - margin(a));
+    for (let k = 0; k < S.stoveCount(s); k++) if (!s.kitchen.slots[k]?.r) for (const r of recs) if (S.cook(s, k, r.id)) break;
+    if (recs[0]) for (const [it, n] of Object.entries(recs[0].items)) cookKeep[it] = n * 2 * S.stoveCount(s);
+  }
   // sell everything not needed
   for (const id of Object.keys(s.inv)) {
-    const keep = S.reservedFor(s, id) + projKeep(id) + (D.FEED_FROM[id] && s.proj.mill.done ? 20 : 0);
+    const keep = S.reservedFor(s, id) + projKeep(id) + (cookKeep[id] || 0) + (D.FEED_FROM[id] && s.proj.mill.done ? 20 : 0);
     if (s.inv[id] > keep) S.sell(s, id, s.inv[id] - keep);
   }
   // broke: sell what orders reserved rather than sit idle
@@ -130,7 +145,7 @@ while (s.t < end) {
   }
 }
 const hm = (t) => `${Math.floor(t / 3600)}h${String(Math.floor(t % 3600 / 60)).padStart(2, '0')}`;
-console.log(`profile=${profile}  played ${hours}h  level=${s.level} coins=${S.fmt(s.coins)} earned=${S.fmt(s.stats.earned)} orders=${s.stats.orders} hearts=${s.hearts} ach=${Object.keys(s.ach).length}/${D.ACHIEVEMENTS.length}`);
+console.log(`cooked=${s.stats.cooked} profile=${profile}  played ${hours}h  level=${s.level} coins=${S.fmt(s.coins)} earned=${S.fmt(s.stats.earned)} orders=${s.stats.orders} hearts=${s.hearts} ach=${Object.keys(s.ach).length}/${D.ACHIEVEMENTS.length}`);
 for (const [t, w] of log) if (!w.startsWith('ach') || process.argv.includes('--ach')) console.log(hm(t).padEnd(6), w);
 console.log('projects:', D.PROJECTS.map(p => `${p.id}:${s.proj[p.id].done ? 'done' : Math.round(100 * s.proj[p.id].coins / p.coins) + '%c'}`).join(' '));
 console.log('upgrades:', JSON.stringify(s.upg), 'animals:', D.ANIMALS.map(a => a.id + s.animals[a.id].n).join(' '), 'helpers:', s.helpers.map(h => h ? h.lvl : '-').join(''));
