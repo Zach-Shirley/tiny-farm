@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#e9dcbf">
+<meta name="description" content="Tiny Farm: a cosy idle farming game. Plant, water and harvest, hire helpers, raise animals and help the village.">
+<title>Tiny Farm</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body class="season-spring">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <filter id="wob" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="3.2" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </defs>
+</svg>
+
+<div id="app" hidden>
+  <header class="hud">
+    <div class="chip coins" id="coinChip" title="Coins"><span class="ico" id="coinIco"></span><b id="coins">0</b></div>
+    <div class="lvl" title="Farm level">
+      <span class="lvlNum">Lv <b id="level">1</b></span>
+      <span class="bar"><i id="xpBar"></i></span>
+    </div>
+    <div class="chip season" id="seasonChip" title="Season"><span id="seasonIco">🌸</span><span class="sv"><b id="seasonName">Spring</b><small id="seasonLeft">12m</small></span></div>
+    <div class="chip hearts" title="Village goodwill"><span class="ico" id="heartIco"></span><b id="hearts">0</b></div>
+    <div class="hudBtns">
+      <button class="iconBtn" id="pauseBtn" aria-label="Pause" title="Pause (P)">❚❚</button>
+      <button class="iconBtn" id="muteBtn" aria-label="Mute" title="Sound (M)">🔊</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="tab active" id="tab-farm">
+      <div class="seedStrip" id="seedStrip" role="listbox" aria-label="Seeds"></div>
+      <div class="fieldArea" id="fieldArea">
+        <div class="fieldWrap">
+          <div class="field" id="field"></div>
+          <button class="expand col" id="buyCol"></button>
+        </div>
+        <button class="expand row" id="buyRow"></button>
+      </div>
+      <div class="farmActions">
+        <button class="btn" id="harvestAll" hidden>🧺 Harvest all</button>
+        <button class="btn" id="waterAll" hidden>💧 Water all</button>
+        <button class="btn primary" id="sellQuick">Sell</button>
+      </div>
+      <div class="hint" id="hint"></div>
+    </section>
+
+    <section class="tab" id="tab-animals"><div class="scroll" id="animalsList"></div></section>
+    <section class="tab" id="tab-village"><div class="scroll" id="villageList"></div></section>
+    <section class="tab" id="tab-shop"><div class="scroll" id="shopList"></div></section>
+    <section class="tab" id="tab-barn"><div class="scroll" id="barnList"></div></section>
+  </main>
+
+  <nav class="tabs" id="tabs">
+    <button data-tab="farm" class="on"><span class="ti">🌱</span>Farm</button>
+    <button data-tab="animals"><span class="ti">🐔</span>Animals<i class="badge" id="b-animals"></i></button>
+    <button data-tab="village"><span class="ti">🏡</span>Village<i class="badge" id="b-village"></i></button>
+    <button data-tab="shop"><span class="ti">🛒</span>Shop<i class="badge" id="b-shop"></i></button>
+    <button data-tab="barn"><span class="ti">📦</span>Barn<i class="badge" id="b-barn"></i></button>
+  </nav>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <div class="particles" id="particles" aria-hidden="true"></div>
+</div>
+
+<div class="overlay" id="startScreen">
+  <div class="card startCard">
+    <div class="startArt" id="startArt"></div>
+    <h1>Tiny Farm</h1>
+    <p>Plant, water and harvest a little plot. Hire helpers, raise animals, and help the village. Your crops keep growing while you're away.</p>
+    <button class="btn primary big" id="startBtn">Start farming</button>
+    <small class="muted" id="startNote"></small>
+  </div>
+</div>
+<div class="overlay" id="pauseScreen" hidden>
+  <div class="card"><h2>Paused</h2><p>The farm is resting.</p><button class="btn primary big" id="resumeBtn">Resume</button></div>
+</div>
+<div class="overlay" id="modal" hidden><div class="card" id="modalCard"></div></div>
+
+<script type="module" src="js/ui.js"></script>
+</body>
+</html>

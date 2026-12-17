@@ -1,0 +1,31 @@
+# Tiny Farm
+
+A cosy idle farming game for phone and desktop browsers.
+
+**Play:** https://zach-shirley.github.io/tiny-farm/
+
+Plant, water and harvest crops on a small plot that grows. Crops grow in real time and keep growing while you're away. Sell your harvest, hire helpers to tend whole rows, raise chickens, cows, sheep, bees and pigs, fill orders from the village board, and work through village projects up to the Harvest Festival.
+
+- 18 crops, each thriving in particular seasons. Seasons turn every 12 minutes of farm time.
+- Wet soil grows crops twice as fast. Drag across the field to plant, water or harvest many patches at once.
+- 8 helpers (one per row) who pick, replant and water, and sell their picks if you let them.
+- 5 animals that eat feed. The Old Mill turns wheat and corn into feed.
+- A village board of orders, and 6 village projects that make up the long arc.
+- 26 achievements, offline progress (2 hours at first, up to 12), autosave.
+
+## Tech
+
+No build step and no dependencies: plain ES modules served as static files.
+
+- `js/sim.js`: the game rules, with no DOM. The page and the simulated player both use it.
+- `js/data.js`: crops, animals, upgrades, projects and achievements.
+- `js/art.js`: procedural hand-drawn SVG art. `js/audio.js`: synthesized sound effects.
+- `js/ui.js`: the page.
+- Relative paths everywhere, so it also runs under `/play/tiny-farm/`. Storage keys start with `tiny-farm:`. The service worker only clears caches named `tiny-farm-*`.
+
+## Checks
+
+- `node scripts/sim-player.mjs <mixed|active|casual> [hours]` plays the real rules with a simulated player and prints when milestones land.
+- `node scripts/smoke.cjs <folder with node_modules/playwright>` plays the page in headless, muted Chromium at 375x812 touch and at desktop size.
+
+All rights reserved; source is public to read.

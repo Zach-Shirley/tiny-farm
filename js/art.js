@@ -1,0 +1,137 @@
+// Hand-drawn style SVG art, generated from a few shapes and each crop's colours.
+// Everything is drawn in a 100x100 box with a brown ink outline; a wobble filter (#wob) roughens edges.
+import { CROP } from './sim.js';
+
+const INK = '#5a3b28';
+const st = (fill, w = 3) => `fill="${fill}" stroke="${INK}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"`;
+
+// small seeded jitter so each tile looks a little different but stays stable
+const jit = (i, k) => ((Math.sin(i * 12.9898 + k * 78.233) * 43758.5453) % 1 + 1) % 1;
+
+export function soil(moist, i = 0) {
+  const base = moist ? '#7a4e33' : '#b98559', dark = moist ? '#5d3a25' : '#9b6c45';
+  const a = (jit(i, 1) - 0.5) * 4;
+  let lines = '';
+  for (let k = 0; k < 3; k++) {
+    const y = 30 + k * 20 + (jit(i, k + 2) - 0.5) * 4;
+    lines += `<path d="M18 ${y} q16 ${-3 + a} 32 0 t32 0" fill="none" stroke="${dark}" stroke-width="3" stroke-linecap="round"/>`;
+  }
+  const drops = moist ? `<circle cx="${22 + jit(i, 9) * 50}" cy="${20 + jit(i, 8) * 55}" r="2.5" fill="#9ad0ff" opacity=".8"/><circle cx="${30 + jit(i, 7) * 40}" cy="${30 + jit(i, 6) * 40}" r="2" fill="#9ad0ff" opacity=".7"/>` : '';
+  return `<path d="M8 12 Q50 ${6 + a} 92 11 Q95 50 91 89 Q50 ${94 - a} 9 90 Q4 50 8 12Z" ${st(base, 3)}/>${lines}${drops}`;
+}
+
+function leaf(x, y, ang, len, col, w = 0.45) {
+  const r = (ang * Math.PI) / 180, dx = Math.cos(r) * len, dy = Math.sin(r) * len;
+  const nx = -dy * w, ny = dx * w;
+  return `<path d="M${x} ${y} Q${x + dx / 2 + nx} ${y + dy / 2 + ny} ${x + dx} ${y + dy} Q${x + dx / 2 - nx} ${y + dy / 2 - ny} ${x} ${y}Z" ${st(col, 2.5)}/>`;
+}
+function sprout(col, s = 1) {
+  return `<path d="M50 70 L50 ${70 - 14 * s}" stroke="${INK}" stroke-width="3" fill="none"/>` + leaf(50, 70 - 12 * s, -150, 14 * s, col) + leaf(50, 70 - 12 * s, -30, 14 * s, col);
+}
+function seedMound() {
+  return `<ellipse cx="50" cy="66" rx="14" ry="7" ${st('#8a5a3a', 2.5)}/><circle cx="46" cy="63" r="2" fill="${INK}"/><circle cx="54" cy="64" r="2" fill="${INK}"/>`;
+}
+
+// stage: 0 seed, 1 sprout, 2 growing, 3 ripe
+export function crop(id, stage, i = 0) {
+  const c = CROP[id]; if (!c) return '';
+  if (stage === 0) return seedMound();
+  if (stage === 1) return sprout(c.leaf, 1);
+  const g = stage === 2;
+  switch (c.shape) {
+    case 'root': {
+      let s = '';
+      if (!g) s += `<ellipse cx="50" cy="66" rx="${c.id === 'carrot' ? 9 : 14}" ry="${c.id === 'carrot' ? 12 : 11}" ${st(c.fruit, 3)}/><path d="M42 68 q8 4 16 0" stroke="${c.fruit2 || INK}" stroke-width="2.5" fill="none"/>`;
+      const n = g ? 3 : 5;
+      for (let k = 0; k < n; k++) s += leaf(50, g ? 66 : 56, -90 + (k - (n - 1) / 2) * 26, g ? 22 : 30, c.leaf, 0.35);
+      return s;
+    }
+    case 'leafy': {
+      const r = g ? 13 : 22; let s = '';
+      for (let k = 0; k < 7; k++) { const a = (k / 7) * Math.PI * 2 + jit(i, k); s += `<ellipse cx="${50 + Math.cos(a) * r * 0.55}" cy="${58 + Math.sin(a) * r * 0.4}" rx="${r * 0.55}" ry="${r * 0.42}" ${st(c.leaf, 2.5)}/>`; }
+      s += `<circle cx="50" cy="57" r="${r * 0.6}" ${st(c.fruit, 2.5)}/>`;
+      if (!g) s += `<path d="M44 55 q6 -6 12 0" stroke="${INK}" stroke-width="2" fill="none"/>`;
+      return s;
+    }
+    case 'bush': {
+      const r = g ? 16 : 24;
+      let s = `<path d="M${50 - r} 70 Q${50 - r - 4} ${68 - r} ${50 - r * 0.3} ${64 - r * 1.1} Q50 ${56 - r * 1.4} ${50 + r * 0.4} ${64 - r * 1.1} Q${50 + r + 4} ${68 - r} ${50 + r} 70Z" ${st(c.leaf, 3)}/>`;
+      s += leaf(50 - r * 0.4, 60 - r * 0.5, -120, 10, shade(c.leaf, -18)) + leaf(50 + r * 0.4, 60 - r * 0.6, -50, 10, shade(c.leaf, -18));
+      if (!g) for (let k = 0; k < 5; k++) s += `<circle cx="${50 + (jit(i, k) - 0.5) * r * 1.5}" cy="${62 - jit(i, k + 5) * r}" r="${c.id === 'blueberry' ? 5 : 6.5}" ${st(c.fruit, 2.5)}/>`;
+      return s;
+    }
+    case 'stalk': {
+      const h = g ? 30 : 46; let s = '';
+      for (let k = -1; k <= 1; k++) {
+        const x = 50 + k * 14;
+        s += `<path d="M${x} 74 Q${x + k * 3} ${74 - h / 2} ${x + k * 5} ${74 - h}" stroke="${INK}" stroke-width="6" fill="none"/><path d="M${x} 74 Q${x + k * 3} ${74 - h / 2} ${x + k * 5} ${74 - h}" stroke="${g ? c.leaf : shade(c.fruit, -10)}" stroke-width="3" fill="none"/>`;
+        s += leaf(x + k * 2, 74 - h * 0.45, k < 0 ? -150 : -30, 14, c.leaf, 0.3);
+        if (!g) s += c.id === 'corn'
+          ? `<ellipse cx="${x + k * 4}" cy="${74 - h * 0.7}" rx="5" ry="11" ${st(c.fruit, 2.5)}/>` + leaf(x + k * 4, 74 - h * 0.55, -90 + k * 8, 14, c.leaf, 0.3)
+          : `<ellipse cx="${x + k * 5}" cy="${74 - h - 4}" rx="4.5" ry="10" ${st(c.fruit, 2.5)}/>`;
+      }
+      return s;
+    }
+    case 'flower': {
+      const h = g ? 26 : 40;
+      let s = `<path d="M50 74 L50 ${74 - h}" stroke="${INK}" stroke-width="6"/><path d="M50 74 L50 ${74 - h}" stroke="${c.leaf}" stroke-width="3"/>` + leaf(50, 66, -150, 16, c.leaf) + leaf(50, 60, -30, 16, c.leaf);
+      if (g) return s + `<circle cx="50" cy="${74 - h}" r="6" ${st(shade(c.leaf, 10), 2.5)}/>`;
+      const cy = 74 - h, pr = c.id === 'sunflower' ? 15 : 12;
+      for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; s += `<ellipse cx="${50 + Math.cos(a) * pr * 0.75}" cy="${cy + Math.sin(a) * pr * 0.75}" rx="${pr * 0.45}" ry="${pr * 0.28}" transform="rotate(${(a * 180) / Math.PI} ${50 + Math.cos(a) * pr * 0.75} ${cy + Math.sin(a) * pr * 0.75})" ${st(c.fruit, 2)}/>`; }
+      return s + `<circle cx="50" cy="${cy}" r="${pr * 0.45}" ${st(c.fruit2, 2.5)}/>`;
+    }
+    case 'vine': {
+      let s = `<path d="M22 70 Q36 56 50 66 T80 60" stroke="${INK}" stroke-width="5" fill="none"/><path d="M22 70 Q36 56 50 66 T80 60" stroke="${c.leaf}" stroke-width="2.5" fill="none"/>`;
+      s += leaf(30, 62, -110, 16, c.leaf, 0.6) + leaf(70, 62, -70, 16, c.leaf, 0.6);
+      if (g) return s + `<circle cx="52" cy="66" r="7" ${st(c.fruit, 2.5)}/>`;
+      if (c.id === 'pumpkin') return s + `<ellipse cx="50" cy="64" rx="21" ry="15" ${st(c.fruit, 3)}/><path d="M50 50 Q44 64 50 79 M50 50 Q56 64 50 79 M36 54 Q30 64 37 76 M64 54 Q70 64 63 76" stroke="${INK}" stroke-width="2" fill="none"/><path d="M50 50 l2 -8" stroke="${INK}" stroke-width="4"/>`;
+      return s + `<ellipse cx="50" cy="64" rx="21" ry="16" ${st(c.fruit, 3)}/><path d="M33 58 Q50 54 67 58 M31 66 Q50 62 69 66 M34 73 Q50 70 66 73" stroke="#4d8a3a" stroke-width="2.5" fill="none"/>`;
+    }
+    case 'magic': {
+      let s = `<path d="M50 76 Q38 56 52 44 T50 ${g ? 34 : 18}" stroke="${INK}" stroke-width="5" fill="none"/><path d="M50 76 Q38 56 52 44 T50 ${g ? 34 : 18}" stroke="${c.leaf}" stroke-width="2.5" fill="none"/>`;
+      s += leaf(46, 60, -160, 14, c.leaf) + leaf(52, 48, -20, 14, c.leaf);
+      if (!g) for (const [x, y] of [[38, 40], [62, 34], [50, 24]]) s += `<ellipse cx="${x}" cy="${y}" rx="6" ry="9" ${st(c.fruit, 2.5)}/><circle cx="${x - 1}" cy="${y - 2}" r="2" fill="#fff"/>`;
+      return s;
+    }
+  }
+  return '';
+}
+
+export function shade(hex, amt) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.max(0, Math.min(255, (n >> 16) + amt)), g = Math.max(0, Math.min(255, ((n >> 8) & 255) + amt)), b = Math.max(0, Math.min(255, (n & 255) + amt));
+  return '#' + ((r << 16) | (g << 8) | b).toString(16).padStart(6, '0');
+}
+
+// Item icons (crop when ripe, or an animal product)
+const PRODUCT_ART = {
+  egg: `<ellipse cx="50" cy="54" rx="20" ry="26" ${st('#fbf3e2')}/><path d="M40 44 q4 -6 8 -6" stroke="#fff" stroke-width="4" fill="none"/>`,
+  milk: `<path d="M36 34 L36 26 L64 26 L64 34 L70 44 L70 82 Q50 88 30 82 L30 44Z" ${st('#ffffff')}/><path d="M30 56 L70 56 L70 70 L30 70Z" ${st('#8fc1e6', 2.5)}/><rect x="38" y="20" width="24" height="8" rx="3" ${st('#e05a4a', 2.5)}/>`,
+  wool: `<g ${st('#f5efe6')}><circle cx="38" cy="56" r="14"/><circle cx="60" cy="52" r="15"/><circle cx="50" cy="40" r="13"/><circle cx="52" cy="66" r="13"/></g>`,
+  honey: `<path d="M32 40 Q30 84 50 84 Q70 84 68 40Z" ${st('#f2b134')}/><rect x="30" y="28" width="40" height="12" rx="4" ${st('#c98a3c')}/><path d="M38 52 q12 8 24 0" stroke="#fff3c4" stroke-width="3" fill="none"/>`,
+  truffle: `<path d="M28 62 Q26 40 46 36 Q70 32 74 54 Q76 74 52 76 Q30 78 28 62Z" ${st('#5b4334')}/><circle cx="44" cy="50" r="2.5" fill="#3a2a20"/><circle cx="58" cy="58" r="2.5" fill="#3a2a20"/><circle cx="50" cy="66" r="2" fill="#3a2a20"/>`,
+  coin: `<circle cx="50" cy="50" r="30" ${st('#f4c542')}/><circle cx="50" cy="50" r="20" fill="none" stroke="#c99a1e" stroke-width="3"/><path d="M50 38 L50 62" stroke="#c99a1e" stroke-width="5"/>`,
+  heart: `<path d="M50 80 Q18 58 22 38 Q28 20 50 34 Q72 20 78 38 Q82 58 50 80Z" ${st('#e8606a')}/><path d="M32 38 q4 -8 10 -6" stroke="#ffd0d4" stroke-width="3" fill="none"/>`,
+  feed: `<path d="M30 34 L70 34 L76 84 L24 84Z" ${st('#d9b77a')}/><path d="M30 34 Q50 24 70 34" ${st('#c79c56')}/><text x="50" y="68" font-size="18" text-anchor="middle" fill="${INK}" font-family="inherit">FEED</text>`,
+};
+export function itemIcon(id) {
+  if (PRODUCT_ART[id]) return PRODUCT_ART[id];
+  const c = CROP[id]; if (!c) return '';
+  // ripe crop pulled up: shift up a little so it centres in the icon
+  return `<g transform="translate(0 -10)">${crop(id, 3, 3)}</g>`;
+}
+export const svg = (inner, cls = '', vb = '0 0 100 100') => `<svg class="${cls}" viewBox="${vb}" aria-hidden="true">${inner}</svg>`;
+
+// Animals for the animals tab
+export const ANIMAL_ART = {
+  chicken: `<ellipse cx="50" cy="60" rx="24" ry="19" ${st('#fffaf0')}/><circle cx="68" cy="40" r="11" ${st('#fffaf0')}/><path d="M78 40 l8 3 -8 3Z" ${st('#f2a33a', 2)}/><path d="M64 29 q3 -7 6 0 q3 -7 6 1" ${st('#e0473f', 2)}/><circle cx="70" cy="38" r="2" fill="${INK}"/><path d="M30 52 q-10 -6 -6 8 q4 6 10 2" ${st('#fffaf0', 2.5)}/><path d="M44 78 l0 8 M56 78 l0 8" stroke="#f2a33a" stroke-width="3"/>`,
+  cow: `<rect x="22" y="40" width="54" height="32" rx="14" ${st('#ffffff')}/><path d="M34 44 q8 4 4 14 q-8 2 -10 -6Z" fill="${INK}"/><path d="M58 60 q8 -6 14 2 q-4 8 -12 4Z" fill="${INK}"/><ellipse cx="78" cy="48" rx="12" ry="11" ${st('#ffffff')}/><ellipse cx="84" cy="54" rx="7" ry="5" ${st('#f4b6b0', 2)}/><path d="M72 37 l-4 -7 M84 37 l4 -7" stroke="${INK}" stroke-width="3"/><circle cx="76" cy="46" r="2" fill="${INK}"/><path d="M30 72 l0 12 M42 72 l0 12 M58 72 l0 12 M68 72 l0 12" stroke="${INK}" stroke-width="4"/>`,
+  sheep: `<g ${st('#f5efe6')}><circle cx="36" cy="54" r="13"/><circle cx="52" cy="48" r="14"/><circle cx="64" cy="58" r="12"/><circle cx="46" cy="64" r="12"/></g><ellipse cx="76" cy="48" rx="9" ry="11" ${st('#5a4a44')}/><circle cx="78" cy="45" r="2" fill="#fff"/><path d="M40 74 l0 12 M60 72 l0 12" stroke="${INK}" stroke-width="4"/>`,
+  bee: `<path d="M30 80 L30 44 Q50 22 70 44 L70 80Z" ${st('#e9b956')}/><path d="M30 56 L70 56 M30 68 L70 68" stroke="${INK}" stroke-width="2.5"/><ellipse cx="50" cy="74" rx="6" ry="4" fill="${INK}"/><ellipse cx="76" cy="30" rx="7" ry="5" ${st('#f6d04d', 2)}/><path d="M74 26 l0 8 M78 26 l0 8" stroke="${INK}" stroke-width="2"/><ellipse cx="74" cy="24" rx="5" ry="3" fill="#e8f4ff" stroke="${INK}" stroke-width="1.5"/>`,
+  pig: `<ellipse cx="48" cy="58" rx="28" ry="20" ${st('#f6b6c0')}/><ellipse cx="76" cy="54" rx="8" ry="7" ${st('#f39aa8', 2.5)}/><circle cx="74" cy="53" r="1.5" fill="${INK}"/><circle cx="78" cy="53" r="1.5" fill="${INK}"/><circle cx="66" cy="46" r="2" fill="${INK}"/><path d="M58 38 l6 -6 2 9Z" ${st('#f6b6c0', 2)}/><path d="M20 54 q-6 -4 -4 4 q4 2 2 -4" fill="none" stroke="${INK}" stroke-width="2.5"/><path d="M32 76 l0 8 M44 77 l0 8 M56 77 l0 8 M66 75 l0 8" stroke="${INK}" stroke-width="4"/>`,
+};
+
+export function helperArt(i) {
+  const hats = ['#d9534f', '#5b8fd6', '#e8b04a', '#7a5ca8', '#4fa36b', '#d97a3a', '#3f8a8a', '#a8584f'];
+  return `<circle cx="50" cy="44" r="16" ${st('#f2c9a0')}/><path d="M30 40 Q50 18 70 40Z" ${st(hats[i % 8])}/><path d="M24 40 L76 40" stroke="${INK}" stroke-width="3"/><circle cx="44" cy="46" r="2" fill="${INK}"/><circle cx="56" cy="46" r="2" fill="${INK}"/><path d="M45 53 q5 4 10 0" stroke="${INK}" stroke-width="2" fill="none"/><path d="M30 86 Q32 62 50 62 Q68 62 70 86Z" ${st('#6f8fb5')}/>`;
+}

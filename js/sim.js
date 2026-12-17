@@ -1,0 +1,448 @@
+// Tiny Farm game rules. No DOM: the page and the simulated player both drive this.
+import * as D from './data.js';
+
+export const SAVE_VERSION = 1;
+export const CROP = Object.fromEntries(D.CROPS.map(c => [c.id, c]));
+export const ANIMAL = Object.fromEntries(D.ANIMALS.map(a => [a.id, a]));
+export const PROJECT = Object.fromEntries(D.PROJECTS.map(p => [p.id, p]));
+export const UPG = Object.fromEntries(D.UPGRADES.map(u => [u.id, u]));
+const TILES = D.MAX_ROWS * D.MAX_COLS;
+
+export function newState(nowMs = Date.now()) {
+  const s = {
+    v: SAVE_VERSION,
+    rng: 0x9e3779b9 ^ (nowMs & 0xffffffff),
+    t: 0,
+    coins: 30,
+    xp: 0, level: 1,
+    rows: D.START_ROWS, cols: D.START_COLS,
+    tiles: Array.from({ length: TILES }, () => ({ c: null, p: 0, w: 0 })),
+    inv: {},
+    feed: 10,
+    animals: Object.fromEntries(D.ANIMALS.map(a => [a.id, { n: 0, store: 0, timer: 0 }])),
+    helpers: Array.from({ length: D.MAX_ROWS }, () => null),
+    upg: Object.fromEntries(D.UPGRADES.map(u => [u.id, 0])),
+    orders: [], orderTimer: 4,
+    hearts: 0,
+    proj: Object.fromEntries(D.PROJECTS.map(p => [p.id, { coins: 0, items: {}, done: false }])),
+    millAuto: true,
+    stats: { harvested: 0, watered: 0, planted: 0, earned: 0, orders: 0, products: 0, seasons: 0, grown: {}, bestAway: 0, winterThrive: 0 },
+    ach: {},
+    tut: 0,
+    lastSeen: nowMs,
+    created: nowMs,
+    ev: [],
+  };
+  // A few turnips already sprouting so the first tap does something.
+  for (const i of [0, 1, 2]) { s.tiles[i].c = 'turnip'; s.tiles[i].p = i === 0 ? 1 : 0.7 + i * 0.1; }
+  return s;
+}
+
+// ---------- persistence ----------
+export function serialize(s) {
+  const { ev, ...rest } = s;
+  return JSON.stringify(rest);
+}
+function fill(target, defaults) {
+  for (const k of Object.keys(defaults)) {
+    if (target[k] === undefined || target[k] === null && defaults[k] !== null) target[k] = defaults[k];
+    else if (defaults[k] && typeof defaults[k] === 'object' && !Array.isArray(defaults[k]) && typeof target[k] === 'object') fill(target[k], defaults[k]);
+  }
+  return target;
+}
+export function load(json, nowMs = Date.now()) {
+  let o; try { o = JSON.parse(json); } catch { return null; }
+  if (!o || typeof o !== 'object' || typeof o.coins !== 'number') return null;
+  const d = newState(nowMs);
+  // keep defaults for missing fields only; arrays of the right length
+  const tiles = Array.isArray(o.tiles) ? o.tiles : [];
+  fill(o, d);
+  o.tiles = Array.from({ length: TILES }, (_, i) => fill(tiles[i] && typeof tiles[i] === 'object' ? tiles[i] : {}, { c: null, p: 0, w: 0 }));
+  if (!Array.isArray(o.helpers)) o.helpers = d.helpers;
+  while (o.helpers.length < D.MAX_ROWS) o.helpers.push(null);
+  for (const h of o.helpers) if (h) fill(h, { lvl: 1, seed: 'turnip', acc: 0, sell: true });
+  for (const t of o.tiles) if (t.c && !CROP[t.c]) { t.c = null; t.p = 0; }
+  o.ev = [];
+  o.v = SAVE_VERSION;
+  return o;
+}
+
+// ---------- rng ----------
+function rand(s) {
+  let t = (s.rng = (s.rng + 0x6d2b79f5) >>> 0);
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+// ---------- derived values ----------
+export const seasonIdx = (s) => Math.floor(s.t / D.SEASON_LEN) % 4;
+export const year = (s) => Math.floor(s.t / (D.SEASON_LEN * 4)) + 1;
+export const seasonLeft = (s) => D.SEASON_LEN - (s.t % D.SEASON_LEN);
+export const thrives = (s, crop) => crop.seasons.includes(seasonIdx(s));
+export const offSeason = (s, crop) => crop.seasons.length > 0 && !crop.seasons.includes(seasonIdx(s));
+export function growMult(s, crop) {
+  let m = 1 + 0.1 * s.upg.fertilizer;
+  if (thrives(s, crop)) m *= D.THRIVE_GROW; else if (offSeason(s, crop)) m *= D.OFF_GROW;
+  return m;
+}
+export const moistDur = (s) => (D.BASE_MOIST + 60 * s.upg.sprinkler) * (s.proj.well.done ? 2 : 1);
+export const priceMult = (s) => (1 + 0.08 * s.upg.market) * (s.proj.stall.done ? 1.15 : 1);
+export function sellPrice(s, id) {
+  const c = CROP[id];
+  if (c) return Math.round(c.sell * priceMult(s) * (thrives(s, c) ? D.THRIVE_PRICE : 1));
+  const p = D.PRODUCTS[id];
+  return p ? Math.round(p.sell * priceMult(s)) : 0;
+}
+// A neighbour's spare turnip seeds: never stuck with an empty field and an empty purse.
+export const freeSeeds = (s) => s.coins < seedCost(s, 'turnip') && !s.tiles.some((t, i) => t.c && unlocked(s, i));
+export const seedCost = (s, id) => Math.max(1, Math.ceil(CROP[id].seed * (1 - 0.06 * s.upg.seedbag)));
+export const tileRow = (i) => Math.floor(i / D.MAX_COLS);
+export const tileCol = (i) => i % D.MAX_COLS;
+export const unlocked = (s, i) => tileRow(i) < s.rows && tileCol(i) < s.cols;
+export const isRipe = (t) => t.c && t.p >= 1;
+export const isMoist = (s, t) => s.t < t.w;
+export const offlineCap = (s) => (2 + s.upg.farmhouse) * 3600;
+export const orderSlots = (s) => (s.level < 2 ? 0 : 3) + (s.proj.bridge.done ? 1 : 0) + (s.proj.stall.done ? 1 : 0);
+export const homeCap = (s, id) => ANIMAL[id].baseCap + 2 * s.upg.coop;
+export const animalCost = (s, id) => Math.round(ANIMAL[id].cost * Math.pow(ANIMAL[id].costGrow, s.animals[id].n));
+export const feedCap = (s) => 40 + 40 * s.upg.feedbin;
+export const upgCost = (s, id) => Math.round(UPG[id].base * Math.pow(UPG[id].grow, s.upg[id]));
+export const helperCount = (s) => s.helpers.filter(Boolean).length;
+export const helperInterval = (s, h) => D.HELPER_INTERVAL(h.lvl) / (s.proj.school.done ? 1.25 : 1);
+export const animalCount = (s) => D.ANIMALS.reduce((a, x) => a + s.animals[x.id].n, 0);
+export const unlockedCrops = (s) => D.CROPS.filter(c => c.lvl <= s.level);
+export const xpNeed = (s) => D.XP_NEED(s.level);
+export function timeLeft(s, i) {
+  const t = s.tiles[i]; if (!t.c || t.p >= 1) return 0;
+  const c = CROP[t.c], g = growMult(s, c);
+  const rem = (1 - t.p) * c.grow;            // base-seconds of growth left
+  const moistLeft = Math.max(0, t.w - s.t);
+  const fastPart = Math.min(rem / (g * D.WATER_MULT), moistLeft);
+  return fastPart + (rem - fastPart * g * D.WATER_MULT) / g;
+}
+export function reservedFor(s, id) {          // items needed by open orders
+  let n = 0; for (const o of s.orders) n += o.items[id] || 0; return n;
+}
+export function invValue(s, keepOrders = true) {
+  let v = 0; for (const [id, n] of Object.entries(s.inv)) v += Math.max(0, n - (keepOrders ? reservedFor(s, id) : 0)) * sellPrice(s, id);
+  return v;
+}
+
+// ---------- events, xp ----------
+const emit = (s, e) => { if (s.ev) s.ev.push(e); };
+export function addCoins(s, n) { s.coins += n; if (n > 0) s.stats.earned += n; }
+export function addXp(s, n) {
+  s.xp += n;
+  while (s.level < D.MAX_LEVEL && s.xp >= xpNeed(s)) {
+    s.xp -= xpNeed(s); s.level++;
+    const crops = D.CROPS.filter(c => c.lvl === s.level).map(c => c.name);
+    const animals = D.ANIMALS.filter(a => a.lvl === s.level).map(a => a.name);
+    emit(s, { type: 'level', level: s.level, crops, animals });
+  }
+  if (s.level >= D.MAX_LEVEL) s.xp = Math.min(s.xp, xpNeed(s));
+}
+
+// ---------- player actions ----------
+export function tapAction(s, i) {
+  if (!unlocked(s, i)) return null;
+  const t = s.tiles[i];
+  if (isRipe(t)) return 'harvest';
+  if (!t.c) return 'plant';
+  if (!isMoist(s, t)) return 'water';
+  return null;
+}
+export function plant(s, i, id) {
+  const c = CROP[id];
+  if (!c || !unlocked(s, i) || s.tiles[i].c || c.lvl > s.level) return false;
+  const cost = freeSeeds(s) && id === 'turnip' ? 0 : seedCost(s, id);
+  if (s.coins < cost) return false;
+  s.coins -= cost;
+  Object.assign(s.tiles[i], { c: id, p: 0 });
+  s.stats.planted++;
+  return true;
+}
+export function water(s, i) {
+  const t = s.tiles[i];
+  if (!unlocked(s, i) || isRipe(t) || isMoist(s, t)) return false;
+  t.w = s.t + moistDur(s);
+  s.stats.watered++;
+  return true;
+}
+export function harvest(s, i) {
+  const t = s.tiles[i];
+  if (!unlocked(s, i) || !isRipe(t)) return null;
+  const c = CROP[t.c];
+  s.inv[c.id] = (s.inv[c.id] || 0) + 1;
+  addXp(s, c.xp);
+  s.stats.harvested++;
+  s.stats.grown[c.id] = (s.stats.grown[c.id] || 0) + 1;
+  if (seasonIdx(s) === 3 && thrives(s, c)) s.stats.winterThrive++;
+  t.c = null; t.p = 0;
+  return c.id;
+}
+export function harvestAll(s) { let n = 0; for (let i = 0; i < TILES; i++) if (harvest(s, i)) n++; return n; }
+export function waterAll(s) { let n = 0; for (let i = 0; i < TILES; i++) if (s.tiles[i].c && water(s, i)) n++; return n; }
+export function sell(s, id, n) {
+  n = Math.min(n, s.inv[id] || 0); if (n <= 0) return 0;
+  s.inv[id] -= n; if (!s.inv[id]) delete s.inv[id];
+  const v = sellPrice(s, id) * n; addCoins(s, v); return v;
+}
+export function sellAll(s, keepOrders = true) {
+  let v = 0;
+  for (const id of Object.keys(s.inv)) v += sell(s, id, (s.inv[id] || 0) - (keepOrders ? reservedFor(s, id) : 0));
+  return v;
+}
+export function buyRow(s) {
+  const r = s.rows; if (r >= D.MAX_ROWS || s.level < D.ROW_LVL[r] || s.coins < D.ROW_COST[r]) return false;
+  s.coins -= D.ROW_COST[r]; s.rows++; return true;
+}
+export function buyCol(s) {
+  const c = s.cols; if (c >= D.MAX_COLS || s.level < D.COL_LVL[c] || s.coins < D.COL_COST[c]) return false;
+  s.coins -= D.COL_COST[c]; s.cols++; return true;
+}
+export function buyUpgrade(s, id) {
+  const u = UPG[id]; if (!u || s.upg[id] >= u.max || s.level < u.lvl) return false;
+  const cost = upgCost(s, id); if (s.coins < cost) return false;
+  s.coins -= cost; s.upg[id]++; return true;
+}
+export function hireHelper(s, row, seed = 'turnip') {
+  if (row >= s.rows || s.helpers[row] || s.level < D.HELPER_UNLOCK_LVL) return false;
+  const cost = D.HELPER_COST(helperCount(s)); if (s.coins < cost) return false;
+  s.coins -= cost;
+  s.helpers[row] = { name: D.HELPER_NAMES[row], lvl: 1, seed, acc: 0, sell: true };
+  return true;
+}
+export function trainHelper(s, row) {
+  const h = s.helpers[row]; if (!h || h.lvl >= D.HELPER_MAX) return false;
+  const cost = D.HELPER_LVL_COST(h.lvl); if (s.coins < cost) return false;
+  s.coins -= cost; h.lvl++; return true;
+}
+export function setHelperSeed(s, row, seed) {
+  const h = s.helpers[row]; if (!h || !CROP[seed] || CROP[seed].lvl > s.level) return false;
+  h.seed = seed; return true;
+}
+export function buyAnimal(s, id) {
+  const a = ANIMAL[id]; if (!a || s.level < a.lvl || s.animals[id].n >= homeCap(s, id)) return false;
+  const cost = animalCost(s, id); if (s.coins < cost) return false;
+  s.coins -= cost; s.animals[id].n++; return true;
+}
+export function collect(s, id) {
+  const a = s.animals[id], n = a.store; if (!n) return 0;
+  const p = ANIMAL[id].product;
+  s.inv[p] = (s.inv[p] || 0) + n; a.store = 0;
+  addXp(s, D.PRODUCTS[p].xp * n); s.stats.products += n;
+  return n;
+}
+export function collectAll(s) { let n = 0; for (const a of D.ANIMALS) n += collect(s, a.id); return n; }
+export function buyFeed(s, n) {
+  n = Math.min(n, feedCap(s) - s.feed, Math.floor(s.coins / D.FEED_PRICE)); if (n <= 0) return 0;
+  s.coins -= n * D.FEED_PRICE; s.feed += n; return n;
+}
+export function mill(s, id, n) {
+  if (!s.proj.mill.done || !D.FEED_FROM[id]) return 0;
+  const per = D.FEED_FROM[id];
+  n = Math.min(n, s.inv[id] || 0, Math.floor((feedCap(s) - s.feed) / per)); if (n <= 0) return 0;
+  s.inv[id] -= n; if (!s.inv[id]) delete s.inv[id];
+  s.feed += n * per; return n;
+}
+export function canFill(s, k) {
+  const o = s.orders[k]; if (!o) return false;
+  return Object.entries(o.items).every(([id, n]) => (s.inv[id] || 0) >= n);
+}
+export function fillOrder(s, k) {
+  if (!canFill(s, k)) return false;
+  const o = s.orders[k];
+  for (const [id, n] of Object.entries(o.items)) { s.inv[id] -= n; if (!s.inv[id]) delete s.inv[id]; }
+  addCoins(s, o.coins); addXp(s, o.xp); s.hearts += o.hearts; s.stats.orders++;
+  s.orders.splice(k, 1); s.orderTimer = Math.min(s.orderTimer, 20);
+  emit(s, { type: 'order', coins: o.coins, hearts: o.hearts, who: o.who });
+  checkProjects(s);
+  return true;
+}
+export function discardOrder(s, k) {
+  if (!s.orders[k]) return false;
+  s.orders.splice(k, 1); s.orderTimer = 45; return true;
+}
+export function projectNeeds(s, id) {
+  const p = PROJECT[id], st = s.proj[id];
+  const items = Object.entries(p.items).map(([it, n]) => ({ id: it, need: n, have: st.items[it] || 0 }));
+  return { coins: { need: p.coins, have: st.coins }, items, hearts: { need: p.hearts, have: s.hearts } };
+}
+export function deliverProject(s, id) {
+  const p = PROJECT[id], st = s.proj[id];
+  if (!p || st.done || s.level < p.lvl) return false;
+  let moved = false;
+  const c = Math.min(s.coins, p.coins - st.coins);
+  if (c > 0) { s.coins -= c; st.coins += c; moved = true; }
+  for (const [it, n] of Object.entries(p.items)) {
+    const give = Math.min(Math.max(0, (s.inv[it] || 0) - reservedFor(s, it)), n - (st.items[it] || 0));
+    if (give > 0) { s.inv[it] -= give; if (!s.inv[it]) delete s.inv[it]; st.items[it] = (st.items[it] || 0) + give; moved = true; }
+  }
+  checkProjects(s);
+  return moved;
+}
+function checkProjects(s) {
+  for (const p of D.PROJECTS) {
+    const st = s.proj[p.id]; if (st.done || s.level < p.lvl) continue;
+    if (st.coins >= p.coins && s.hearts >= p.hearts && Object.entries(p.items).every(([it, n]) => (st.items[it] || 0) >= n)) {
+      st.done = true; addXp(s, 50 + p.lvl * 20);
+      emit(s, { type: 'project', id: p.id, name: p.name, reward: p.reward });
+    }
+  }
+}
+
+// ---------- orders ----------
+const VILLAGERS = ['Granny Wren', 'Baker Tom', 'Little Ivy', 'Mayor Pell', 'Doc Alder', 'Chef Rosa', 'Old Barley', 'Teacher Lin', 'Smith Ada', 'Fisher Moss'];
+function makeOrder(s) {
+  const pool = [];
+  for (const c of unlockedCrops(s)) pool.push({ id: c.id, w: thrives(s, c) ? 3 : offSeason(s, c) ? 0.6 : 1.4, per: c.grow, sell: c.sell, xp: c.xp });
+  for (const a of D.ANIMALS) if (s.animals[a.id].n > 0) pool.push({ id: a.product, w: 1.6, per: a.every / s.animals[a.id].n, sell: D.PRODUCTS[a.product].sell, xp: D.PRODUCTS[a.product].xp });
+  const kinds = 1 + (rand(s) < 0.55 ? 1 : 0) + (s.level >= 6 && rand(s) < 0.4 ? 1 : 0);
+  const items = {}; let value = 0, xp = 0;
+  const big = s.proj.bridge.done ? 1.3 : 1;
+  for (let k = 0; k < kinds && pool.length; k++) {
+    let tot = pool.reduce((a, x) => a + x.w, 0), r = rand(s) * tot, pick = 0;
+    for (; pick < pool.length - 1; pick++) { r -= pool[pick].w; if (r <= 0) break; }
+    const it = pool.splice(pick, 1)[0];
+    const plots = s.rows * s.cols;
+    const isProduct = !CROP[it.id];
+    let q = isProduct ? (2 + rand(s) * 4) * Math.max(1, 60 / it.per) : (plots * 0.5 + rand(s) * plots * 0.6) * Math.min(1.6, 90 / it.per + 0.35);
+    q = Math.max(2, Math.min(60, Math.round(q * big)));
+    items[it.id] = q; value += q * it.sell; xp += q * it.xp;
+  }
+  return {
+    who: VILLAGERS[Math.floor(rand(s) * VILLAGERS.length)],
+    items, coins: Math.round(value * (1.7 + rand(s) * 0.6) * priceMult(s)), xp: Math.round(xp * 1.5) + 2,
+    hearts: Object.keys(items).length,
+  };
+}
+
+// ---------- simulation step ----------
+function helperAct(s, row, h) {
+  const base = row * D.MAX_COLS;
+  for (let c = 0; c < s.cols; c++) {
+    const i = base + c; if (isRipe(s.tiles[i])) {
+      const id = harvest(s, i);
+      if (h.sell) {
+        const keep = reservedFor(s, id) + projectReserve(s, id);
+        if ((s.inv[id] || 0) > keep) sell(s, id, 1);
+      }
+      return true;
+    }
+  }
+  for (let c = 0; c < s.cols; c++) { const i = base + c; if (!s.tiles[i].c && plant(s, i, h.seed)) return true; }
+  for (let c = 0; c < s.cols; c++) { const i = base + c; if (s.tiles[i].c && water(s, i)) return true; }
+  return false;
+}
+// helpers keep goods back for an unfinished project the player has reached
+function projectReserve(s, id) {
+  for (const p of D.PROJECTS) {
+    const st = s.proj[p.id]; if (st.done || s.level < p.lvl) continue;
+    const need = (p.items[id] || 0) - (st.items[id] || 0); if (need > 0) return need;
+    return 0;
+  }
+  return 0;
+}
+
+export function tick(s, dt) {
+  const before = seasonIdx(s);
+  s.t += dt;
+  // crops grow (the moist/dry boundary is split exactly)
+  for (let r = 0; r < s.rows; r++) for (let c = 0; c < s.cols; c++) {
+    const t = s.tiles[r * D.MAX_COLS + c];
+    if (!t.c || t.p >= 1) continue;
+    const cr = CROP[t.c], g = growMult(s, cr) / cr.grow;
+    const start = s.t - dt, wet = Math.max(0, Math.min(dt, t.w - start));
+    t.p = Math.min(1, t.p + g * (wet * D.WATER_MULT + (dt - wet)));
+  }
+  // helpers
+  for (let r = 0; r < s.rows; r++) {
+    const h = s.helpers[r]; if (!h) continue;
+    const iv = helperInterval(s, h);
+    h.acc += dt;
+    while (h.acc >= iv) { h.acc -= iv; if (!helperAct(s, r, h)) { h.acc = Math.min(h.acc, iv); break; } }
+  }
+  // mill keeps the feed bin topped up
+  if (s.millAuto && s.proj.mill.done && s.feed < feedCap(s) * 0.3) {
+    for (const id of Object.keys(D.FEED_FROM)) {
+      const spare = (s.inv[id] || 0) - reservedFor(s, id) - projectReserve(s, id);
+      if (spare > 0) mill(s, id, spare);
+    }
+  }
+  // animals
+  for (const a of D.ANIMALS) {
+    const st = s.animals[a.id]; if (!st.n) continue;
+    st.timer += dt;
+    while (st.timer >= a.every) {
+      const room = st.n * D.STORE_PER_ANIMAL - st.store;
+      let units = Math.min(st.n, room);
+      if (a.feed) units = Math.min(units, Math.floor(s.feed / a.feed));
+      if (units <= 0) { st.timer = Math.min(st.timer, a.every); break; }
+      st.timer -= a.every; st.store += units; s.feed -= units * a.feed;
+    }
+  }
+  // village board
+  if (s.orders.length < orderSlots(s)) {
+    s.orderTimer -= dt;
+    if (s.orderTimer <= 0) { s.orders.push(makeOrder(s)); s.orderTimer = 25; }
+  }
+  if (seasonIdx(s) !== before) { s.stats.seasons++; emit(s, { type: 'season', season: seasonIdx(s) }); }
+}
+
+// Offline catch-up in coarse steps. Returns a summary of what happened.
+export function catchUp(s, seconds) {
+  const cap = offlineCap(s), secs = Math.max(0, Math.min(seconds, cap));
+  const b = { coins: s.coins, harvested: s.stats.harvested, products: animalStore(s), level: s.level, t: s.t };
+  const evSave = s.ev; s.ev = [];
+  let left = secs;
+  while (left > 0) { const d = Math.min(5, left); tick(s, d); left -= d; }
+  const levelEv = s.ev.filter(e => e.type === 'level' || e.type === 'project');
+  s.ev = evSave; for (const e of levelEv) emit(s, e);
+  s.stats.bestAway = Math.max(s.stats.bestAway, seconds);
+  return { away: seconds, simulated: secs, capped: seconds > cap, coins: s.coins - b.coins, harvested: s.stats.harvested - b.harvested,
+    products: animalStore(s) - b.products, levels: s.level - b.level, seasons: Math.floor(s.t / D.SEASON_LEN) - Math.floor(b.t / D.SEASON_LEN) };
+}
+const animalStore = (s) => D.ANIMALS.reduce((a, x) => a + s.animals[x.id].store, 0);
+
+// ---------- achievements ----------
+const ACH_TEST = {
+  firstHarvest: s => s.stats.harvested >= 1, h100: s => s.stats.harvested >= 100, h1000: s => s.stats.harvested >= 1000, h10000: s => s.stats.harvested >= 10000,
+  water200: s => s.stats.watered >= 200,
+  c1k: s => s.stats.earned >= 1e3, c100k: s => s.stats.earned >= 1e5, c10m: s => s.stats.earned >= 1e7,
+  helper1: s => helperCount(s) >= 1, helperAll: s => helperCount(s) >= D.MAX_ROWS,
+  chicken: s => s.animals.chicken.n > 0, cow: s => s.animals.cow.n > 0, animals10: s => animalCount(s) >= 10,
+  allAnimals: s => D.ANIMALS.every(a => s.animals[a.id].n > 0),
+  order1: s => s.stats.orders >= 1, order25: s => s.stats.orders >= 25, order100: s => s.stats.orders >= 100,
+  allLand: s => s.rows >= D.MAX_ROWS && s.cols >= D.MAX_COLS,
+  project1: s => D.PROJECTS.some(p => s.proj[p.id].done), festival: s => s.proj.festival.done,
+  year: s => s.stats.seasons >= 4, allCrops: s => D.CROPS.every(c => s.stats.grown[c.id]),
+  lvl10: s => s.level >= 10, lvl20: s => s.level >= 20, offline1h: s => s.stats.bestAway >= 3600,
+  winterCrop: s => s.stats.winterThrive > 0,
+};
+export function checkAch(s) {
+  for (const a of D.ACHIEVEMENTS) if (!s.ach[a.id] && ACH_TEST[a.id]?.(s)) { s.ach[a.id] = Math.round(s.t); emit(s, { type: 'ach', id: a.id, name: a.name }); }
+}
+
+// ---------- number formatting ----------
+const SUFFIX = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc'];
+export function fmt(n) {
+  if (!isFinite(n)) return '∞';
+  const neg = n < 0; n = Math.abs(n);
+  let out;
+  if (n < 1000) out = String(Math.floor(n));
+  else {
+    const e = Math.min(SUFFIX.length - 1, Math.floor(Math.log10(n) / 3));
+    const v = n / Math.pow(1000, e);
+    out = (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2)).replace(/\.?0+$/, '') + SUFFIX[e];
+    if (e === SUFFIX.length - 1 && n >= 1e36) out = n.toExponential(2);
+  }
+  return (neg ? '-' : '') + out;
+}
+export function fmtTime(sec) {
+  sec = Math.max(0, Math.ceil(sec));
+  if (sec < 60) return sec + 's';
+  if (sec < 3600) return Math.floor(sec / 60) + 'm ' + String(sec % 60).padStart(2, '0') + 's';
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
+  return h + 'h ' + String(m).padStart(2, '0') + 'm';
+}

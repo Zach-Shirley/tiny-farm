@@ -1,0 +1,135 @@
+// Simulated player: plays Tiny Farm through the real rules in js/sim.js and reports when milestones land.
+// Usage: node scripts/sim-player.mjs [profile] [hours]
+//   profile: mixed (20 min active, then a visit every 15 min) | active (checks every 3s, ~2 taps/s) | casual (checks every 20s) | idle (a visit every 10 min)
+import * as S from '../js/sim.js';
+import * as D from '../js/data.js';
+
+const profile = process.argv[2] || 'active';
+const hours = +(process.argv[3] || 5);
+const P = { active: { every: 3, taps: 6 }, casual: { every: 20, taps: 20 }, idle: { every: 600, taps: 40 }, mixed: { every: 5, taps: 8 } }[profile];
+
+const s = S.newState(12345);
+const log = [];
+const mark = (what) => log.push([s.t, what]);
+const seen = new Set();
+let lastLevel = 1;
+
+function effRate(c) {   // coins per second per tile, watered when we can keep it wet
+  const g = S.growMult(s, c) * D.WATER_MULT;
+  return (S.sellPrice(s, c.id) - S.seedCost(s, c.id)) / (c.grow / g);
+}
+function bestCrop(maxCost = Infinity) {
+  let best = null, br = -1;
+  for (const c of S.unlockedCrops(s)) {
+    if (S.seedCost(s, c.id) > maxCost) continue;
+    const r = effRate(c); if (r > br) { br = r; best = c; }
+  }
+  return best || S.CROP.turnip;
+}
+function neededCrops() {   // crops wanted by orders or the current project, beyond stock
+  const need = {};
+  for (const o of s.orders) for (const [id, n] of Object.entries(o.items)) if (S.CROP[id]) need[id] = (need[id] || 0) + n;
+  for (const p of D.PROJECTS) {
+    const st = s.proj[p.id]; if (st.done || s.level < p.lvl) continue;
+    for (const [id, n] of Object.entries(p.items)) if (S.CROP[id]) need[id] = (need[id] || 0) + n - (st.items[id] || 0);
+    break;
+  }
+  for (const id of Object.keys(need)) {
+    let growing = 0; for (const t of s.tiles) if (t.c === id) growing++;
+    need[id] -= (s.inv[id] || 0) + growing; if (need[id] <= 0) delete need[id];
+  }
+  return need;
+}
+function projKeep(id) {
+  for (const p of D.PROJECTS) { const st = s.proj[p.id]; if (st.done || s.level < p.lvl) continue; return Math.max(0, (p.items[id] || 0) - (st.items[id] || 0)); }
+  return 0;
+}
+
+function purchases() {
+  const out = [];
+  const add = (cost, fn, name) => out.push({ cost, fn, name });
+  if (s.rows < D.MAX_ROWS && s.level >= D.ROW_LVL[s.rows]) add(D.ROW_COST[s.rows], () => S.buyRow(s), 'row');
+  if (s.cols < D.MAX_COLS && s.level >= D.COL_LVL[s.cols]) add(D.COL_COST[s.cols], () => S.buyCol(s), 'col');
+  if (s.level >= D.HELPER_UNLOCK_LVL) {
+    const r = s.helpers.findIndex((h, i) => !h && i < s.rows);
+    if (r >= 0) add(D.HELPER_COST(S.helperCount(s)), () => S.hireHelper(s, r, bestCrop().id), 'helper');
+    s.helpers.forEach((h, i) => { if (h && h.lvl < D.HELPER_MAX) add(D.HELPER_LVL_COST(h.lvl) * 1.5, () => S.trainHelper(s, i), 'train'); });
+  }
+  for (const u of D.UPGRADES) if (s.upg[u.id] < u.max && s.level >= u.lvl) add(S.upgCost(s, u.id) * (u.id === 'farmhouse' && profile !== 'idle' ? 3 : 1), () => S.buyUpgrade(s, u.id), u.id);
+  for (const a of D.ANIMALS) if (s.level >= a.lvl && s.animals[a.id].n < S.homeCap(s, a.id)) add(S.animalCost(s, a.id) * 1.2, () => S.buyAnimal(s, a.id), a.id);
+  return out.sort((a, b) => a.cost - b.cost);
+}
+
+function visit() {
+  let taps = P.taps;
+  // harvest
+  if (s.upg.basket) S.harvestAll(s);
+  else for (let i = 0; i < s.tiles.length && taps > 0; i++) if (S.harvest(s, i)) taps--;
+  S.collectAll(s);
+  // orders
+  for (let k = s.orders.length - 1; k >= 0; k--) S.fillOrder(s, k);
+  // discard orders that need an animal product we can't make quickly (rare) - keep simple: discard if open > 15 min
+  // sell everything not needed
+  for (const id of Object.keys(s.inv)) {
+    const keep = S.reservedFor(s, id) + projKeep(id) + (D.FEED_FROM[id] && s.proj.mill.done ? 20 : 0);
+    if (s.inv[id] > keep) S.sell(s, id, s.inv[id] - keep);
+  }
+  // broke: sell what orders reserved rather than sit idle
+  if (s.coins < 10) for (const id of Object.keys(s.inv)) S.sell(s, id, s.inv[id]);
+  // feed
+  const animalsFed = D.ANIMALS.some(a => a.feed && s.animals[a.id].n);
+  if (animalsFed && s.feed < S.feedCap(s) * 0.5) S.buyFeed(s, Math.min(S.feedCap(s) - s.feed, Math.floor(s.coins * 0.2 / D.FEED_PRICE)));
+  // plant: needed crops first, then the best earner
+  const need = neededCrops();
+  for (let i = 0; i < s.tiles.length && taps > 0; i++) {
+    if (!S.unlocked(s, i) || s.tiles[i].c || s.helpers[S.tileRow(i)]) continue;
+    const want = Object.keys(need).find(id => S.CROP[id].lvl <= s.level && S.seedCost(s, id) <= s.coins);
+    const id = want || bestCrop(s.coins).id;
+    if (S.plant(s, i, id)) { taps--; if (want && --need[want] <= 0) delete need[want]; }
+  }
+  // water
+  if (s.upg.can) S.waterAll(s);
+  else for (let i = 0; i < s.tiles.length && taps > 0; i++) if (s.tiles[i].c && !s.helpers[S.tileRow(i)] && S.water(s, i)) taps--;
+  // shop
+  for (let n = 0; n < 4; n++) {
+    const list = purchases(); if (!list.length) break;
+    if (list[0].cost > s.coins) break;
+    list[0].fn();
+  }
+  // projects: put spare coins in once nothing cheap is left to buy
+  for (const p of D.PROJECTS) {
+    if (s.proj[p.id].done || s.level < p.lvl) continue;
+    const list = purchases(); const next = list.length ? list[0].cost : Infinity;
+    const spare = s.coins - Math.min(next, s.coins * 0.6);
+    if (spare > 0 || next > 20 * s.coins) { const keep = s.coins - Math.max(0, spare); s.coins = Math.max(0, spare); S.deliverProject(s, p.id); s.coins += keep; }
+    break;
+  }
+  // helper seeds follow the best crop
+  // one helper row per crop that orders or the project still need, the rest on the best earner
+  const wants = Object.keys(neededCrops()).filter(id => S.CROP[id].lvl <= s.level);
+  const best = bestCrop().id;
+  s.helpers.forEach((h, i) => { if (!h) return; h.seed = wants.length ? wants.shift() : best; });
+}
+
+const end = hours * 3600;
+let nextVisit = 0;
+while (s.t < end) {
+  if (s.t >= nextVisit) { visit(); nextVisit = s.t + (profile === 'mixed' && s.t > 1200 ? 900 : P.every); }
+  S.tick(s, 1);
+  S.checkAch(s);
+  for (const e of s.ev) {
+    if (e.type === 'level' && [2, 3, 5, 8, 10, 12, 14, 16, 18, 20, 25, 30].includes(e.level)) mark('level ' + e.level);
+    if (e.type === 'project') mark('PROJECT ' + e.name);
+    if (e.type === 'ach') mark('ach ' + e.name);
+  }
+  s.ev.length = 0;
+  for (const [k, cond] of [['first helper', S.helperCount(s) >= 1], ['all land', s.rows === 8 && s.cols === 6], ['8 helpers', S.helperCount(s) === 8],
+    ['first chicken', s.animals.chicken.n > 0], ['first cow', s.animals.cow.n > 0], ['first pig', s.animals.pig.n > 0]]) {
+    if (cond && !seen.has(k)) { seen.add(k); mark(k); }
+  }
+}
+const hm = (t) => `${Math.floor(t / 3600)}h${String(Math.floor(t % 3600 / 60)).padStart(2, '0')}`;
+console.log(`profile=${profile}  played ${hours}h  level=${s.level} coins=${S.fmt(s.coins)} earned=${S.fmt(s.stats.earned)} orders=${s.stats.orders} hearts=${s.hearts} ach=${Object.keys(s.ach).length}/${D.ACHIEVEMENTS.length}`);
+for (const [t, w] of log) if (!w.startsWith('ach') || process.argv.includes('--ach')) console.log(hm(t).padEnd(6), w);
+console.log('projects:', D.PROJECTS.map(p => `${p.id}:${s.proj[p.id].done ? 'done' : Math.round(100 * s.proj[p.id].coins / p.coins) + '%c'}`).join(' '));
+console.log('upgrades:', JSON.stringify(s.upg), 'animals:', D.ANIMALS.map(a => a.id + s.animals[a.id].n).join(' '), 'helpers:', s.helpers.map(h => h ? h.lvl : '-').join(''));

@@ -1,0 +1,61 @@
+// Serves the game under /play/tiny-farm/ and plays it in headless, muted Chromium.
+// Usage: node scripts/smoke.cjs <folder containing node_modules/playwright> [outdir]
+const path = require('path'), fs = require('fs'), http = require('http');
+const { chromium } = require(require.resolve('playwright', { paths: [path.resolve(process.argv[2])] }));
+const OUT = process.argv[3] || 'shots';
+const ROOT = path.resolve(__dirname, '..'), BASE = '/play/tiny-farm/';
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
+fs.mkdirSync(OUT, { recursive: true });
+const srv = http.createServer((q, r) => {
+  let u = decodeURIComponent(q.url.split('?')[0]);
+  if (!u.startsWith(BASE)) { r.writeHead(404); return r.end(); }
+  let f = path.join(ROOT, u.slice(BASE.length) || 'index.html');
+  if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(ROOT, 'index.html');
+  r.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); r.end(fs.readFileSync(f));
+}).listen(5461, async () => {
+  const b = await chromium.launch({ args: ['--mute-audio'] });
+  const res = {};
+  try {
+    for (const [name, vp, touch] of [['mobile', { width: 375, height: 812 }, true], ['desktop', { width: 1280, height: 800 }, false]]) {
+      const ctx = await b.newContext({ viewport: vp, hasTouch: touch, isMobile: touch });
+      const p = await ctx.newPage();
+      const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+      await p.goto('http://127.0.0.1:5461' + BASE);
+      await p.screenshot({ path: `${OUT}/${name}-0-start.png` });
+      await p.click('#startBtn');
+      await p.waitForTimeout(400);
+      // first minute: harvest the ripe turnip, plant, water, sell
+      const tap = async (sel) => { const bx = await p.locator(sel).boundingBox(); if (touch) await p.touchscreen.tap(bx.x + bx.width / 2, bx.y + bx.height / 2); else await p.mouse.click(bx.x + bx.width / 2, bx.y + bx.height / 2); };
+      await tap('.tile[data-i="0"]');
+      await tap('.tile[data-i="0"]');           // plant
+      await tap('.tile[data-i="0"]');           // water
+      await tap('.tile[data-i="6"]');           // plant row 2
+      await p.waitForTimeout(300);
+      await p.screenshot({ path: `${OUT}/${name}-1-farm.png` });
+      const st1 = await p.evaluate(() => { const s = window.__farm.s; return { harvested: s.stats.harvested, planted: s.stats.planted, watered: s.stats.watered, inv: s.inv, coins: s.coins, hint: document.getElementById('hint').textContent }; });
+      await tap('#sellQuick');
+      const coinsAfterSell = await p.evaluate(() => window.__farm.s.coins);
+      // fast-forward an hour of play through the rules to see later screens
+      await p.evaluate(() => { const { s, S } = window.__farm; s.coins += 50000; S.addXp(s, 4000); S.buyRow(s); S.buyRow(s); S.buyCol(s); S.hireHelper(s, 0, 'carrot'); S.buyAnimal(s, 'chicken'); S.buyAnimal(s, 'chicken'); S.buyUpgrade(s, 'basket'); S.catchUp(s, 900); });
+      await p.waitForTimeout(500);
+      await p.screenshot({ path: `${OUT}/${name}-2-later.png` });
+      for (const t of ['animals', 'village', 'shop', 'barn']) {
+        await tap(`#tabs [data-tab="${t}"]`); await p.waitForTimeout(350);
+        await p.screenshot({ path: `${OUT}/${name}-3-${t}.png` });
+      }
+      await tap('#tabs [data-tab="farm"]');
+      await tap('#pauseBtn'); const pausedT = await p.evaluate(() => window.__farm.s.t); await p.waitForTimeout(700);
+      const stillT = await p.evaluate(() => window.__farm.s.t); await tap('#resumeBtn');
+      // save survives reload
+      await p.evaluate(() => window.__farm.save());
+      const before = await p.evaluate(() => window.__farm.s.coins);
+      await p.reload(); await p.click('#startBtn'); await p.waitForTimeout(300);
+      const after = await p.evaluate(() => window.__farm.s.coins);
+      const sw = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+      res[name] = { st1, coinsAfterSell, pauseFroze: pausedT === stillT, savedCoins: before, reloadedCoins: after, scrollW: sw, errs };
+      await ctx.close();
+    }
+  } catch (e) { res.error = e.stack; }
+  console.log(JSON.stringify(res, null, 1));
+  await b.close(); srv.close();
+});

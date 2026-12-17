@@ -1,0 +1,512 @@
+// Tiny Farm page: rendering, input, saving. Game rules live in sim.js.
+import * as D from './data.js';
+import * as S from './sim.js';
+import * as A from './art.js';
+import { sfx, muted, setMuted } from './audio.js';
+
+const SAVE_KEY = 'tiny-farm:save', UI_KEY = 'tiny-farm:ui';
+const $ = (id) => document.getElementById(id);
+const { fmt, fmtTime } = S;
+const ic = (id, cls = 'ic') => `<span class="${cls}">${A.svg(A.itemIcon(id))}</span>`;
+const nameOf = (id) => S.CROP[id]?.name || D.PRODUCTS[id]?.name || id;
+
+let s, ui = { seed: 'turnip', tab: 'farm' }, started = false, paused = false, awaySummary = null;
+try { Object.assign(ui, JSON.parse(localStorage.getItem(UI_KEY) || '{}')); } catch {}
+const saved = localStorage.getItem(SAVE_KEY);
+s = (saved && S.load(saved)) || S.newState();
+const isNew = !saved || !S.load(saved);
+{
+  const away = (Date.now() - s.lastSeen) / 1000;
+  if (!isNew && away > 60) awaySummary = S.catchUp(s, away);
+  s.lastSeen = Date.now();
+}
+function save() { s.lastSeen = Date.now(); try { localStorage.setItem(SAVE_KEY, S.serialize(s)); localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch {} }
+
+// ---------- start / pause ----------
+$('startArt').innerHTML = A.svg(A.soil(false, 1) + A.crop('pumpkin', 3, 1), '', '0 0 100 100') + A.svg(A.ANIMAL_ART.chicken) + A.svg(A.soil(true, 2) + A.crop('sunflower', 3, 2));
+$('coinIco').innerHTML = A.svg(A.itemIcon('coin'));
+$('heartIco').innerHTML = A.svg(A.itemIcon('heart'));
+if (!isNew) { $('startBtn').textContent = 'Continue farming'; $('startNote').textContent = `Level ${s.level} · ${fmt(s.coins)} coins`; }
+$('startBtn').onclick = () => {
+  $('startScreen').hidden = true; $('app').hidden = false; started = true; lastNow = Date.now();
+  sfx.click(); layoutField(); render(true);
+  if (awaySummary && awaySummary.away > 60) showAway(awaySummary);
+};
+function setPaused(p) { paused = p; $('pauseScreen').hidden = !p; $('pauseBtn').textContent = p ? '▶' : '❚❚'; if (!p) lastNow = Date.now(); save(); }
+$('pauseBtn').onclick = () => setPaused(true);
+$('resumeBtn').onclick = () => setPaused(false);
+function syncMute() { $('muteBtn').textContent = muted ? '🔇' : '🔊'; $('muteBtn').setAttribute('aria-label', muted ? 'Unmute' : 'Mute'); }
+$('muteBtn').onclick = () => { setMuted(!muted); syncMute(); sfx.click(); };
+syncMute();
+
+// ---------- modal ----------
+function modal(html, buttons = [{ label: 'OK', primary: true }]) {
+  $('modalCard').innerHTML = html + `<div class="rowC" style="justify-content:center;margin-top:12px;gap:8px">${buttons.map((b, k) => `<button class="btn ${b.primary ? 'primary' : ''}" data-k="${k}">${b.label}</button>`).join('')}</div>`;
+  $('modal').hidden = false;
+  $('modalCard').querySelectorAll('[data-k]').forEach(el => el.onclick = () => { $('modal').hidden = true; buttons[+el.dataset.k].fn?.(); });
+}
+function showAway(sum) {
+  const parts = [];
+  if (sum.harvested) parts.push(`Your helpers picked <b>${fmt(sum.harvested)}</b> crops.`);
+  if (sum.coins > 0) parts.push(`You earned <b>${fmt(sum.coins)}</b> coins.`);
+  if (sum.products) parts.push(`Your animals made <b>${fmt(sum.products)}</b> goods, waiting to be collected.`);
+  if (sum.seasons) parts.push(`${sum.seasons} season change${sum.seasons > 1 ? 's' : ''} went by.`);
+  if (!parts.length) parts.push('Your crops kept growing. Hire helpers to keep the farm busy while you\'re away.');
+  modal(`<h2>Welcome back!</h2><p class="muted">You were away ${fmtTime(sum.away)}.</p><p>${parts.join('<br>')}</p>${sum.capped ? `<p class="muted"><small>Offline progress is capped at ${fmtTime(sum.simulated)}. A cosier farmhouse in the Shop lets it run longer.</small></p>` : ''}`, [{ label: 'Lovely', primary: true }]);
+}
+
+// ---------- toasts & floaters ----------
+function toast(html, ms = 3200) {
+  const el = document.createElement('div'); el.className = 'toast'; el.innerHTML = html;
+  const box = $('toasts'); box.appendChild(el);
+  while (box.children.length > 2) box.firstChild.remove();
+  el.onclick = () => el.remove();
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 400); }, ms);
+}
+function floater(text, x, y) {
+  const el = document.createElement('div'); el.className = 'floater'; el.textContent = text;
+  el.style.left = (x - 10) + 'px'; el.style.top = (y - 20) + 'px';
+  document.body.appendChild(el); setTimeout(() => el.remove(), 900);
+}
+function handleEvents() {
+  for (const e of s.ev) {
+    if (e.type === 'level') {
+      sfx.level();
+      const un = [...e.crops.map(n => n + ' seeds'), ...e.animals.map(n => n + 's')];
+      if (e.level === 2) un.push('the village board');
+      if (e.level === D.HELPER_UNLOCK_LVL) un.push('helpers (Shop)');
+      toast(`<b>Level ${e.level}!</b>${un.length ? '<br>Unlocked: ' + un.join(', ') : ''}`, 4500);
+    } else if (e.type === 'ach') { sfx.ach(); toast(`🏅 <b>${e.name}</b> <small>${D.ACHIEVEMENTS.find(a => a.id === e.id).desc}</small>`, 2600); }
+    else if (e.type === 'order') { sfx.coin(); toast(`${e.who} says thank you! +${fmt(e.coins)} coins, +${e.hearts} ♥`); }
+    else if (e.type === 'project') { sfx.level(); toast(`🎉 <b>${e.name}</b> is finished!<br>${e.reward}`, 6000); if (e.id === 'festival') setTimeout(festivalModal, 800); }
+    else if (e.type === 'season') { const se = D.SEASONS[e.season]; toast(`${se.icon} <b>${se.name}</b> has come. ${thrivingList(e.season)}`, 4500); }
+  }
+  s.ev.length = 0;
+}
+function thrivingList(si) {
+  const l = S.unlockedCrops(s).filter(c => c.seasons.includes(si)).map(c => c.name);
+  return l.length ? 'Thriving now: ' + l.join(', ') + '.' : '';
+}
+function festivalModal() {
+  modal(`<h2>Festival Champion!</h2><div class="startArt">${A.svg(A.crop('moonbean', 3, 1))}${A.svg(A.itemIcon('heart'))}${A.svg(A.crop('pumpkin', 3, 2))}</div><p>The whole village came out for your Harvest Festival. Tiny Farm isn't so tiny any more.</p><p class="muted">Keep farming: fill the field, train your crew and collect every achievement.</p>`, [{ label: 'Hooray!', primary: true }]);
+}
+
+// ---------- field ----------
+const field = $('field');
+let tileEls = [], tileKeys = [], layoutKey = '';
+function layoutField() {
+  const key = s.rows + 'x' + s.cols + ':' + innerWidth + 'x' + innerHeight;
+  if (key === layoutKey) return; layoutKey = key;
+  const area = $('fieldArea');
+  const canCol = s.cols < D.MAX_COLS, canRow = s.rows < D.MAX_ROWS;
+  const availW = Math.min(area.clientWidth, 720) - 24 - 22 - 4 * s.cols - (canCol ? 46 : 0) - 8;
+  const availH = area.clientHeight - 22 - 4 * s.rows - (canRow ? 44 : 0) - 8;
+  const ts = Math.max(36, Math.floor(Math.min(104, availW / s.cols, availH / s.rows)));
+  field.style.setProperty('--ts', ts + 'px');
+  field.style.gridTemplateColumns = `24px repeat(${s.cols}, ${ts}px)`;
+  let h = '';
+  for (let r = 0; r < s.rows; r++) {
+    h += `<div class="rowTag" data-row="${r}"></div>`;
+    for (let c = 0; c < s.cols; c++) { const i = r * D.MAX_COLS + c; h += `<button class="tile" data-i="${i}" aria-label="Patch ${r + 1}-${c + 1}"><span class="drop">💧</span><span class="sv"></span><span class="pb"><i></i></span></button>`; }
+  }
+  field.innerHTML = h;
+  tileEls = []; tileKeys = [];
+  field.querySelectorAll('.tile').forEach(el => { tileEls[+el.dataset.i] = el; });
+  rowTagKey = '';
+}
+addEventListener('resize', () => { layoutKey = ''; if (started) layoutField(); });
+
+const stageOf = (t) => !t.c ? -1 : t.p >= 1 ? 3 : t.p < 0.12 ? 0 : t.p < 0.5 ? 1 : 2;
+function renderField() {
+  for (let i = 0; i < tileEls.length; i++) {
+    const el = tileEls[i]; if (!el) continue;
+    const t = s.tiles[i], moist = S.isMoist(s, t), stg = stageOf(t);
+    const key = `${t.c}|${stg}|${moist}`;
+    if (tileKeys[i] !== key) {
+      tileKeys[i] = key;
+      el.querySelector('.sv').innerHTML = A.svg(A.soil(moist, i) + (t.c ? A.crop(t.c, stg, i) : ''));
+      el.classList.toggle('ripe', stg === 3);
+      el.classList.toggle('dry', !!t.c && stg < 3 && !moist);
+      el.setAttribute('aria-label', t.c ? `${S.CROP[t.c].name}${stg === 3 ? ', ready' : ''}` : 'Empty soil');
+    }
+    const pb = el.querySelector('.pb');
+    if (t.c && t.p < 1) { pb.style.display = ''; pb.firstChild.style.width = (t.p * 100).toFixed(1) + '%'; } else pb.style.display = 'none';
+  }
+  renderRowTags();
+}
+let rowTagKey = '';
+function renderRowTags() {
+  const key = s.helpers.map(h => h ? h.seed : '-').join(',');
+  if (key === rowTagKey) return; rowTagKey = key;
+  field.querySelectorAll('.rowTag').forEach(el => {
+    const r = +el.dataset.row, h = s.helpers[r];
+    el.innerHTML = h ? A.svg(A.helperArt(r)) : '';
+    el.title = h ? `${h.name} tends this row (${S.CROP[h.seed].name})` : '';
+  });
+}
+
+// painting: drag across tiles to repeat the first action
+let paint = null;
+function tileAt(e) { const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('.tile'); return el && field.contains(el) ? +el.dataset.i : null; }
+function act(i, kind, e) {
+  if (kind === 'harvest') {
+    const id = S.harvest(s, i); if (!id) return false;
+    sfx.harvest(); if (e) floater('+' + S.CROP[id].xp + 'xp', e.clientX, e.clientY);
+  } else if (kind === 'plant') {
+    if (!S.plant(s, i, ui.seed)) {
+      if (!paint?.warned) { sfx.no(); flashHint(S.CROP[ui.seed].lvl > s.level ? 'That seed is still locked.' : `Not enough coins for ${S.CROP[ui.seed].name} seeds (${S.seedCost(s, ui.seed)}). Sell some crops!`); if (paint) paint.warned = true; }
+      return false;
+    }
+    sfx.plant();
+  } else if (kind === 'water') { if (!S.water(s, i)) return false; sfx.water(); }
+  else return false;
+  tileKeys[i] = ''; tileEls[i]?.classList.add('pop'); setTimeout(() => tileEls[i]?.classList.remove('pop'), 260);
+  return true;
+}
+field.addEventListener('pointerdown', (e) => {
+  const row = e.target.closest('.rowTag'); if (row) { if (s.helpers[+row.dataset.row]) flashHint(row.title); else if (s.level >= D.HELPER_UNLOCK_LVL) flashHint('Hire a helper for this row in the Shop.'); return; }
+  const i = tileAt(e); if (i == null) return;
+  e.preventDefault();
+  const kind = S.tapAction(s, i);
+  if (!kind) { const t = s.tiles[i]; if (t.c) flashHint(`${S.CROP[t.c].name}: ready in ${fmtTime(S.timeLeft(s, i))}${S.isMoist(s, t) ? ' (watered)' : ''}`); return; }
+  try { field.setPointerCapture(e.pointerId); } catch {}
+  paint = { kind, done: new Set([i]) };
+  act(i, kind, e); afterAction();
+});
+field.addEventListener('pointermove', (e) => {
+  if (!paint) return;
+  const i = tileAt(e); if (i == null || paint.done.has(i)) return;
+  paint.done.add(i);
+  if (S.tapAction(s, i) === paint.kind && act(i, paint.kind, e)) afterAction();
+});
+const endPaint = () => { paint = null; };
+field.addEventListener('pointerup', endPaint); field.addEventListener('pointercancel', endPaint); field.addEventListener('lostpointercapture', endPaint);
+
+function afterAction() { renderField(); renderHud(); renderFarmBar(); }
+
+// ---------- seed strip ----------
+let seedKey = '';
+function renderSeeds() {
+  const si = S.seasonIdx(s), free = S.freeSeeds(s);
+  const next = D.CROPS.find(c => c.lvl > s.level);
+  const key = [s.level, si, ui.seed, s.upg.seedbag, free, ...D.CROPS.map(c => S.seedCost(s, c.id) <= s.coins ? 1 : 0)].join();
+  if (key === seedKey) return; seedKey = key;
+  if (S.CROP[ui.seed].lvl > s.level) ui.seed = 'turnip';
+  const list = S.unlockedCrops(s);
+  let h = '';
+  for (const c of list) {
+    const cost = free && c.id === 'turnip' ? 0 : S.seedCost(s, c.id);
+    h += `<button class="seed ${ui.seed === c.id ? 'sel' : ''}" data-seed="${c.id}" role="option" aria-selected="${ui.seed === c.id}" title="${c.name}: ${fmtTime(c.grow)} to grow, sells for ${fmt(S.sellPrice(s, c.id))}${S.thrives(s, c) ? ' (thriving this season)' : S.offSeason(s, c) ? ' (out of season: slow)' : ''}">
+      ${S.thrives(s, c) ? '<span class="thr">✨</span>' : S.offSeason(s, c) ? '<span class="off">slow</span>' : ''}
+      ${A.svg(A.crop(c.id, 3, 5))}<span class="nm">${c.name}</span><span class="cost" style="${cost > s.coins ? 'color:#b0452f' : ''}">${cost ? '🪙' + fmt(cost) : 'free'} · ${fmtTime(c.grow / S.growMult(s, c))}</span></button>`;
+  }
+  if (next) h += `<button class="seed locked" disabled>${A.svg(A.crop(next.id, 3, 5))}<span class="nm">${next.name}</span><span class="cost">Lv ${next.lvl}</span></button>`;
+  $('seedStrip').innerHTML = h;
+}
+$('seedStrip').addEventListener('wheel', (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.currentTarget.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+$('seedStrip').addEventListener('click', (e) => { const b = e.target.closest('[data-seed]'); if (!b) return; ui.seed = b.dataset.seed; seedKey = ''; sfx.click(); renderSeeds(); });
+
+// ---------- farm bar, hud ----------
+function renderFarmBar() {
+  $('harvestAll').hidden = !s.upg.basket; $('waterAll').hidden = !s.upg.can;
+  const v = S.invValue(s, true);
+  $('sellQuick').textContent = v > 0 ? `Sell crops +${fmt(v)}` : 'Sell';
+  $('sellQuick').disabled = v <= 0;
+  // expansions
+  const br = $('buyRow'), bc = $('buyCol');
+  if (s.rows < D.MAX_ROWS) {
+    const lv = D.ROW_LVL[s.rows], cost = D.ROW_COST[s.rows];
+    br.hidden = false; br.textContent = s.level < lv ? `New row at Lv ${lv}` : `＋ New row · 🪙${fmt(cost)}`;
+    br.classList.toggle('cant', s.level < lv || s.coins < cost);
+  } else br.hidden = true;
+  if (s.cols < D.MAX_COLS) {
+    const lv = D.COL_LVL[s.cols], cost = D.COL_COST[s.cols];
+    bc.hidden = false; bc.textContent = s.level < lv ? `Wider at Lv ${lv}` : `＋ Widen · 🪙${fmt(cost)}`;
+    bc.classList.toggle('cant', s.level < lv || s.coins < cost);
+  } else bc.hidden = true;
+}
+$('buyRow').onclick = () => { if (S.buyRow(s)) { sfx.buy(); layoutField(); render(true); } else { sfx.no(); flashHint(s.level < D.ROW_LVL[s.rows] ? `Reach level ${D.ROW_LVL[s.rows]} to buy the next row.` : 'Not enough coins yet.'); } };
+$('buyCol').onclick = () => { if (S.buyCol(s)) { sfx.buy(); layoutField(); render(true); } else { sfx.no(); flashHint(s.level < D.COL_LVL[s.cols] ? `Reach level ${D.COL_LVL[s.cols]} to widen the field.` : 'Not enough coins yet.'); } };
+$('harvestAll').onclick = () => { const n = S.harvestAll(s); if (n) sfx.harvest(); else flashHint('Nothing is ripe yet.'); afterAction(); };
+$('waterAll').onclick = () => { const n = S.waterAll(s); if (n) sfx.water(); else flashHint('Everything is already watered.'); afterAction(); };
+$('sellQuick').onclick = (e) => { const v = S.sellAll(s, true); if (v) { sfx.coin(); floater('+' + fmt(v), e.clientX, e.clientY); bumpCoins(); } afterAction(); };
+function bumpCoins() { const el = $('coinChip'); el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+
+let lastSeason = -1;
+function renderHud() {
+  $('coins').textContent = fmt(s.coins);
+  $('level').textContent = s.level;
+  $('xpBar').style.width = Math.min(100, (s.xp / S.xpNeed(s)) * 100) + '%';
+  $('hearts').textContent = fmt(s.hearts);
+  const si = S.seasonIdx(s), se = D.SEASONS[si];
+  $('seasonIco').textContent = se.icon; $('seasonName').textContent = `${se.name} · Y${S.year(s)}`;
+  $('seasonLeft').textContent = fmtTime(S.seasonLeft(s)) + (innerWidth > 440 ? ' left' : '');
+  $('seasonChip').title = `${se.name}, year ${S.year(s)}: ${fmtTime(S.seasonLeft(s))} left`;
+  if (si !== lastSeason) { lastSeason = si; document.body.className = 'season-' + se.id; makeParticles(si); }
+}
+function makeParticles(si) {
+  const ch = ['🌸', '✿', '🍂', '❄'][si], box = $('particles');
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { box.innerHTML = ''; return; }
+  let h = '';
+  for (let k = 0; k < (si === 1 ? 0 : 7); k++) h += `<span style="left:${Math.random() * 100}%;animation-duration:${9 + Math.random() * 8}s;animation-delay:${-Math.random() * 15}s;font-size:${10 + Math.random() * 8}px">${ch}</span>`;
+  box.innerHTML = h;
+}
+
+// ---------- hints ----------
+const TUT = [
+  [() => s.stats.harvested >= 1, 'Tap the ripe turnip to pick it ✦'],
+  [() => s.stats.planted >= 1, 'Tap empty soil to plant the selected seed'],
+  [() => s.stats.watered >= 1, 'Tap a dry patch 💧 to water it. Wet soil grows twice as fast'],
+  [() => s.stats.earned > 0, 'Tap "Sell crops" to turn your harvest into coins'],
+  [() => s.level >= 2, 'Tip: drag across the field to plant, water or pick many patches at once'],
+  [() => s.stats.orders >= 1 || s.level >= 4, 'Villagers post orders on the board. Open the Village tab'],
+  [() => S.helperCount(s) >= 1 || s.level >= 6, 'Helpers tend a whole row for you, even offline. Hire one in the Shop'],
+];
+let hintFlash = null, hintTimer = 0;
+function flashHint(t) { hintFlash = t; hintTimer = performance.now() + 2600; renderHint(); }
+function renderHint() {
+  let t = '';
+  if (hintFlash && performance.now() < hintTimer) t = hintFlash;
+  else { hintFlash = null; for (const [done, text] of TUT) if (!done()) { t = text; break; } }
+  if ($('hint').textContent !== t) $('hint').textContent = t;
+}
+
+// ---------- tabs ----------
+$('tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) showTab(b.dataset.tab); });
+function showTab(t) {
+  ui.tab = t; sfx.click();
+  document.querySelectorAll('.tab').forEach(el => el.classList.toggle('active', el.id === 'tab-' + t));
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  panelKey = ''; if (t === 'farm') { layoutKey = ''; layoutField(); tileKeys = []; }
+  render(true);
+}
+
+// panels re-render from an HTML string, but never while a finger or mouse is down on them
+let pressing = false, panelKey = '';
+document.querySelectorAll('.scroll').forEach(el => {
+  el.addEventListener('pointerdown', () => { pressing = true; });
+  el.addEventListener('scroll', () => { pressing = true; clearTimeout(el._t); el._t = setTimeout(() => { pressing = false; }, 250); }, { passive: true });
+});
+addEventListener('pointerup', () => setTimeout(() => { pressing = false; }, 60));
+addEventListener('pointercancel', () => { pressing = false; });
+function setPanel(el, html) { if (html !== panelKey && !pressing) { panelKey = html; el.innerHTML = html; } }
+
+function btn(label, act, { disabled = false, cls = '', arg = '' } = {}) {
+  return `<button class="btn ${cls}" data-act="${act}" data-arg="${arg}" ${disabled ? 'disabled' : ''}>${label}</button>`;
+}
+const coinsTxt = (n) => `🪙${fmt(n)}`;
+
+function animalsHtml() {
+  let h = '';
+  const anyFeeders = D.ANIMALS.some(a => a.feed && s.animals[a.id].n);
+  const fc = S.feedCap(s), fillCost = (fc - s.feed) * D.FEED_PRICE;
+  h += `<div class="card"><div class="rowC"><span class="art" style="width:46px;height:46px">${A.svg(A.itemIcon('feed'))}</span><div class="grow1"><b>Feed bin</b> ${s.feed} / ${fc}<div class="tbar"><i style="width:${(s.feed / fc) * 100}%"></i></div>
+    <small>Animals eat feed for each thing they make. ${anyFeeders && s.feed < 6 ? '<b style="color:#b0452f">Almost empty!</b>' : ''}</small></div></div>
+    <div class="rowC" style="margin-top:8px;flex-wrap:wrap;gap:6px">${btn(`Buy 10 · ${coinsTxt(10 * D.FEED_PRICE)}`, 'feed10', { disabled: s.coins < 10 * D.FEED_PRICE || s.feed + 10 > fc, cls: 'small' })}${btn(`Fill up · ${coinsTxt(fillCost)}`, 'feedFill', { disabled: fillCost <= 0 || s.coins < D.FEED_PRICE, cls: 'small' })}
+    ${s.proj.mill.done ? `${btn(`Mill wheat (${s.inv.wheat || 0}) → 3 each`, 'mill', { arg: 'wheat', disabled: !s.inv.wheat, cls: 'small' })}${btn(`Mill corn (${s.inv.corn || 0}) → 6 each`, 'mill', { arg: 'corn', disabled: !s.inv.corn, cls: 'small' })}
+    <label style="font-size:13px"><input type="checkbox" data-act="millAuto" ${s.millAuto ? 'checked' : ''}> Mill spare grain automatically</label>` : '<small class="muted">Raise the Old Mill (Village) to make feed from wheat and corn.</small>'}</div></div>`;
+  const ready = D.ANIMALS.reduce((a, x) => a + s.animals[x.id].store, 0);
+  if (ready) h += `<div style="text-align:center;margin-bottom:10px">${btn(`Collect everything (${ready})`, 'collectAll', { cls: 'primary' })}</div>`;
+  for (const a of D.ANIMALS) {
+    const st = s.animals[a.id], lock = s.level < a.lvl, cap = S.homeCap(s, a.id), cost = S.animalCost(s, a.id);
+    if (lock && a.lvl > s.level + 4) continue;
+    h += `<div class="card ${lock ? 'locked' : ''}"><div class="rowC"><span class="art">${A.svg(A.ANIMAL_ART[a.id])}</span><div class="grow1">
+      <b>${a.name}${st.n !== 1 && a.id !== 'sheep' ? 's' : ''}</b> <small>${lock ? `unlocks at level ${a.lvl}` : `${st.n} / ${cap} in the ${a.home}`}</small><br>
+      <small>Each makes ${ic(a.product)} ${D.PRODUCTS[a.product].name} every ${fmtTime(a.every)}${a.feed ? `, eats ${a.feed} feed` : ', needs no feed'} · sells ${coinsTxt(S.sellPrice(s, a.product))}</small>
+      ${st.n ? `<div class="tbar"><i style="width:${Math.min(100, (st.timer / a.every) * 100)}%"></i></div>` : ''}</div></div>
+      <div class="rowC" style="margin-top:8px;gap:6px;flex-wrap:wrap">${lock ? '' : btn(st.n >= cap ? `${a.home} full` : `Buy · ${coinsTxt(cost)}`, 'buyAnimal', { arg: a.id, disabled: st.n >= cap || s.coins < cost, cls: 'small' })}
+      ${st.n ? btn(`Collect ${ic(a.product)} ${st.store}${st.store >= st.n * D.STORE_PER_ANIMAL ? ' (full)' : ''}`, 'collect', { arg: a.id, disabled: !st.store, cls: 'small green' }) : ''}</div></div>`;
+  }
+  if (s.level < D.ANIMALS[0].lvl) h = `<p class="muted" style="text-align:center">Chickens arrive at level ${D.ANIMALS[0].lvl}.</p>` + h;
+  return h;
+}
+
+function villageHtml() {
+  let h = `<div class="secTitle">Village board <small>${s.orders.length} / ${S.orderSlots(s)} orders</small></div>`;
+  if (s.level < 2) h += `<div class="card muted">The board opens at level 2.</div>`;
+  s.orders.forEach((o, k) => {
+    const ok = S.canFill(s, k);
+    h += `<div class="card order ${ok ? 'ready' : ''}"><button class="xbtn" data-act="discard" data-arg="${k}" aria-label="Turn down order" title="Turn down (a new one comes later)">✕</button>
+      <div class="who">${o.who}</div><div style="margin:4px 0">${Object.entries(o.items).map(([id, n]) => `<span class="need ${(s.inv[id] || 0) >= n ? 'ok' : 'no'}">${ic(id)} ${Math.min(s.inv[id] || 0, n)}/${n}</span>`).join('')}</div>
+      <div class="rowC"><span class="reward grow1">${coinsTxt(o.coins)} · ♥${o.hearts} · ${o.xp}xp</span>${btn('Deliver', 'fill', { arg: k, disabled: !ok, cls: ok ? 'primary small' : 'small' })}</div></div>`;
+  });
+  if (s.level >= 2 && s.orders.length < S.orderSlots(s)) h += `<div class="card muted" style="text-align:center">A new order arrives in ${fmtTime(s.orderTimer)}…</div>`;
+  h += `<div class="secTitle">Village projects <small>♥ ${fmt(s.hearts)} goodwill</small></div>`;
+  let shownLocked = false;
+  for (const p of D.PROJECTS) {
+    const st = s.proj[p.id], lock = s.level < p.lvl;
+    if (lock && shownLocked) break;
+    if (lock) shownLocked = true;
+    const n = S.projectNeeds(s, p.id);
+    h += `<div class="card ${lock ? 'locked' : ''}"><b style="font-family:var(--hand);font-size:17px">${st.done ? '✅ ' : ''}${p.name}</b> <small>${lock ? `opens at level ${p.lvl}` : ''}</small><br><small>${p.reward}</small>`;
+    if (!st.done) {
+      h += `<div style="margin:6px 0">${n.items.map(it => `<span class="need ${it.have >= it.need ? 'ok' : 'no'}">${ic(it.id)} ${it.have}/${it.need}</span>`).join('')}</div>
+        <div class="rowC"><div class="grow1"><small>${coinsTxt(n.coins.have)} / ${fmt(n.coins.need)}</small><div class="tbar"><i style="width:${(n.coins.have / n.coins.need) * 100}%;background:var(--gold)"></i></div>
+        <small class="${n.hearts.have >= n.hearts.need ? '' : 'muted'}">Goodwill ♥ ${fmt(Math.min(n.hearts.have, n.hearts.need))} / ${n.hearts.need}</small></div>
+        ${lock ? '' : btn('Give what I have', 'deliver', { arg: p.id, cls: 'small' })}</div>`;
+    }
+    h += `</div>`;
+  }
+  return h;
+}
+
+function shopHtml() {
+  let h = `<div class="secTitle">Land</div><div class="card">`;
+  if (s.rows < D.MAX_ROWS) h += `<div class="rowC" style="margin-bottom:6px"><span class="grow1">Row ${s.rows + 1} of ${D.MAX_ROWS}${s.level < D.ROW_LVL[s.rows] ? ` · <small>level ${D.ROW_LVL[s.rows]}</small>` : ''}</span>${btn(coinsTxt(D.ROW_COST[s.rows]), 'row', { disabled: s.level < D.ROW_LVL[s.rows] || s.coins < D.ROW_COST[s.rows], cls: 'small' })}</div>`;
+  else h += `<div>All ${D.MAX_ROWS} rows are yours.</div>`;
+  if (s.cols < D.MAX_COLS) h += `<div class="rowC"><span class="grow1">Widen to ${s.cols + 1} patches per row${s.level < D.COL_LVL[s.cols] ? ` · <small>level ${D.COL_LVL[s.cols]}</small>` : ''}</span>${btn(coinsTxt(D.COL_COST[s.cols]), 'col', { disabled: s.level < D.COL_LVL[s.cols] || s.coins < D.COL_COST[s.cols], cls: 'small' })}</div>`;
+  else h += `<div>Every row is ${D.MAX_COLS} patches wide.</div>`;
+  h += `</div><div class="secTitle">Helpers <small>each tends one row: picks, replants, waters</small></div>`;
+  if (s.level < D.HELPER_UNLOCK_LVL) h += `<div class="card muted">Helpers can be hired from level ${D.HELPER_UNLOCK_LVL}.</div>`;
+  else {
+    const hireCost = D.HELPER_COST(S.helperCount(s));
+    let shownHire = false;
+    for (let r = 0; r < s.rows; r++) {
+      const hp = s.helpers[r];
+      if (!hp) {
+        if (shownHire) continue; shownHire = true;
+        h += `<div class="card rowC"><span class="art" style="opacity:.4">${A.svg(A.helperArt(r))}</span><div class="grow1"><b>${D.HELPER_NAMES[r]}</b> could tend row ${r + 1}.</div>${btn(`Hire · ${coinsTxt(hireCost)}`, 'hire', { arg: r, disabled: s.coins < hireCost, cls: 'small primary' })}</div>`;
+        continue;
+      }
+      const tc = D.HELPER_LVL_COST(hp.lvl);
+      h += `<div class="card"><div class="rowC"><span class="art">${A.svg(A.helperArt(r))}</span><div class="grow1"><b>${hp.name}</b> · row ${r + 1} · Lv ${hp.lvl}<br><small>works every ${S.helperInterval(s, hp).toFixed(1)}s</small><br>
+        <label><small>Plants </small><select data-act="seedSel" data-arg="${r}">${S.unlockedCrops(s).map(c => `<option value="${c.id}" ${c.id === hp.seed ? 'selected' : ''}>${c.name}${S.thrives(s, c) ? ' ✨' : S.offSeason(s, c) ? ' (slow)' : ''}</option>`).join('')}</select></label>
+        <label style="font-size:13px;white-space:nowrap"><input type="checkbox" data-act="helperSell" data-arg="${r}" ${hp.sell ? 'checked' : ''}> sell picks</label></div></div>
+        <div style="text-align:right;margin-top:6px">${hp.lvl >= D.HELPER_MAX ? '<small>Fully trained</small>' : btn(`Train · ${coinsTxt(tc)}`, 'train', { arg: r, disabled: s.coins < tc, cls: 'small' })}</div></div>`;
+    }
+    if (S.helperCount(s) >= s.rows && s.rows < D.MAX_ROWS) h += `<div class="card muted">Buy another row to hire another helper.</div>`;
+  }
+  h += `<div class="secTitle">Upgrades</div>`;
+  for (const u of D.UPGRADES) {
+    const lv = s.upg[u.id], lock = s.level < u.lvl, max = lv >= u.max, cost = S.upgCost(s, u.id);
+    if (lock && u.lvl > s.level + 3) continue;
+    h += `<div class="card rowC ${lock ? 'locked' : ''}"><div class="grow1"><b>${u.name}</b> ${u.max > 1 ? `<small>${lv}/${u.max}</small>` : ''}<br><small>${u.desc}</small></div>
+      ${lock ? `<small>Lv ${u.lvl}</small>` : max ? '<small>✔ done</small>' : btn(coinsTxt(cost), 'upg', { arg: u.id, disabled: s.coins < cost, cls: 'small' })}</div>`;
+  }
+  return h;
+}
+
+function barnHtml() {
+  const v = S.invValue(s, true), vAll = S.invValue(s, false);
+  let h = `<div class="secTitle">Barn <small>worth ${coinsTxt(vAll)}</small></div>`;
+  const items = Object.entries(s.inv).filter(([, n]) => n > 0);
+  if (!items.length) h += `<div class="card muted">Empty. Harvested crops and animal goods are stored here.</div>`;
+  else {
+    h += `<div class="rowC" style="margin-bottom:8px;gap:6px">${btn(`Sell all but order goods · +${fmt(v)}`, 'sellAll', { disabled: v <= 0, cls: 'primary small' })}${btn(`Sell everything · +${fmt(vAll)}`, 'sellEvery', { cls: 'small' })}</div><div class="inv">`;
+    for (const [id, n] of items) {
+      const res = S.reservedFor(s, id), c = S.CROP[id];
+      h += `<div class="card invItem"><span class="art">${A.svg(A.itemIcon(id))}</span><b>${nameOf(id)} ×${fmt(n)}</b><small>${coinsTxt(S.sellPrice(s, id))} each${c && S.thrives(s, c) ? ' ✨' : ''}</small>${res ? `<br><small>${Math.min(res, n)} for orders</small>` : ''}
+        <div class="rowC" style="justify-content:center;gap:4px;margin-top:4px">${btn('1', 'sell1', { arg: id, cls: 'small' })}${btn('All', 'sellN', { arg: id, cls: 'small' })}</div></div>`;
+    }
+    h += `</div>`;
+  }
+  const got = D.ACHIEVEMENTS.filter(a => s.ach[a.id]).length;
+  h += `<div class="secTitle">Achievements <small>${got} / ${D.ACHIEVEMENTS.length}</small></div><div class="achs">`;
+  for (const a of D.ACHIEVEMENTS) h += `<div class="card ach ${s.ach[a.id] ? '' : 'off'}"><b>🏅 ${a.name}</b>${a.desc}</div>`;
+  h += `</div><div class="secTitle">Farm journal</div><div class="card statGrid">
+    <span>Time farmed</span><b>${fmtTime(s.t)}</b><span>Crops picked</span><b>${fmt(s.stats.harvested)}</b><span>Times watered</span><b>${fmt(s.stats.watered)}</b>
+    <span>Animal goods</span><b>${fmt(s.stats.products)}</b><span>Orders filled</span><b>${fmt(s.stats.orders)}</b><span>Coins earned</span><b>${fmt(s.stats.earned)}</b>
+    <span>Offline limit</span><b>${fmtTime(S.offlineCap(s))}</b></div>
+    <div class="card"><b>Settings</b><div class="rowC" style="margin-top:6px;gap:6px;flex-wrap:wrap">${btn(muted ? '🔇 Sound off' : '🔊 Sound on', 'mute', { cls: 'small' })}${btn('Start a new farm', 'reset', { cls: 'small' })}</div>
+    <small class="muted">Saves automatically in this browser. Keys: 1-9 seeds, H harvest all, W water all, S sell, P pause, M mute.</small></div>`;
+  return h;
+}
+
+document.querySelector('main').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act]'); if (!b || b.tagName === 'SELECT' || b.type === 'checkbox') return;
+  const a = b.dataset.act, arg = b.dataset.arg; let ok = true;
+  switch (a) {
+    case 'feed10': ok = S.buyFeed(s, 10) > 0; break;
+    case 'feedFill': ok = S.buyFeed(s, S.feedCap(s)) > 0; break;
+    case 'mill': ok = S.mill(s, arg, 9999) > 0; break;
+    case 'collectAll': ok = S.collectAll(s) > 0; if (ok) sfx.cluck(); break;
+    case 'collect': ok = S.collect(s, arg) > 0; if (ok) sfx.cluck(); break;
+    case 'buyAnimal': ok = S.buyAnimal(s, arg); break;
+    case 'fill': ok = S.fillOrder(s, +arg); break;
+    case 'discard': ok = S.discardOrder(s, +arg); break;
+    case 'deliver': ok = S.deliverProject(s, arg); if (!ok) flashHint('You have nothing to give yet.'); break;
+    case 'row': ok = S.buyRow(s); layoutKey = ''; break;
+    case 'col': ok = S.buyCol(s); layoutKey = ''; break;
+    case 'hire': ok = S.hireHelper(s, +arg, bestHelperSeed()); rowTagKey = ''; break;
+    case 'train': ok = S.trainHelper(s, +arg); break;
+    case 'upg': ok = S.buyUpgrade(s, arg); break;
+    case 'sellAll': { const v = S.sellAll(s, true); ok = v > 0; if (ok) floater('+' + fmt(v), e.clientX, e.clientY); break; }
+    case 'sellEvery': { const v = S.sellAll(s, false); ok = v > 0; if (ok) floater('+' + fmt(v), e.clientX, e.clientY); break; }
+    case 'sell1': { const v = S.sell(s, arg, 1); ok = v > 0; if (ok) floater('+' + fmt(v), e.clientX, e.clientY); break; }
+    case 'sellN': { const v = S.sell(s, arg, s.inv[arg] || 0); ok = v > 0; if (ok) floater('+' + fmt(v), e.clientX, e.clientY); break; }
+    case 'mute': setMuted(!muted); syncMute(); break;
+    case 'reset': modal('<h2>Start a new farm?</h2><p>This wipes your farm, coins and achievements in this browser. It can\'t be undone.</p>', [{ label: 'Keep my farm', primary: true }, { label: 'Wipe and restart', fn: () => { localStorage.removeItem(SAVE_KEY); wiping = true; location.reload(); } }]); return;
+  }
+  if (ok) { if (/sell/.test(a)) { sfx.coin(); bumpCoins(); } else if (!/collect/.test(a)) sfx.buy(); } else sfx.no();
+  pressing = false; panelKey = ''; render(true); save();
+});
+document.querySelector('main').addEventListener('change', (e) => {
+  const el = e.target, a = el.dataset.act, arg = el.dataset.arg;
+  if (a === 'seedSel') { S.setHelperSeed(s, +arg, el.value); rowTagKey = ''; }
+  if (a === 'helperSell') s.helpers[+arg].sell = el.checked;
+  if (a === 'millAuto') s.millAuto = el.checked;
+  pressing = false; panelKey = ''; render(true); save();
+});
+function bestHelperSeed() {
+  let best = 'turnip', br = -1;
+  for (const c of S.unlockedCrops(s)) { const r = (S.sellPrice(s, c.id) - S.seedCost(s, c.id)) * S.growMult(s, c) / c.grow; if (r > br) { br = r; best = c.id; } }
+  return best;
+}
+
+// ---------- badges ----------
+function renderBadges() {
+  const set = (id, n) => { const el = $(id); el.textContent = n > 9 ? '9+' : n; el.classList.toggle('show', n > 0); };
+  set('b-animals', D.ANIMALS.reduce((a, x) => a + (s.animals[x.id].store ? 1 : 0), 0));
+  set('b-village', s.orders.filter((_, k) => S.canFill(s, k)).length);
+  let shop = 0;
+  if (s.level >= D.HELPER_UNLOCK_LVL && S.helperCount(s) < s.rows && s.coins >= D.HELPER_COST(S.helperCount(s))) shop++;
+  for (const u of D.UPGRADES) if (s.level >= u.lvl && s.upg[u.id] < u.max && s.coins >= S.upgCost(s, u.id)) shop++;
+  set('b-shop', shop);
+}
+
+// ---------- main loop ----------
+let lastNow = Date.now(), lastSave = 0, lastPanel = 0;
+function render(force = false) {
+  if (!started) return;
+  renderHud(); renderBadges();
+  if (ui.tab === 'farm') { layoutField(); renderField(); renderSeeds(); renderFarmBar(); renderHint(); }
+  const now = performance.now();
+  if (ui.tab !== 'farm' && (force || now - lastPanel > 500)) {
+    lastPanel = now;
+    const html = ui.tab === 'animals' ? animalsHtml() : ui.tab === 'village' ? villageHtml() : ui.tab === 'shop' ? shopHtml() : barnHtml();
+    setPanel($(ui.tab + 'List'), html);
+  }
+}
+function loop() {
+  const now = performance.now(), wall = Date.now(), dt = (wall - lastNow) / 1000; lastNow = wall;
+  if (started && !paused) {
+    if (dt > 30) { const sum = S.catchUp(s, dt); if (dt > 300) showAway(sum); }
+    else if (dt > 0) S.tick(s, dt);
+  }
+  S.checkAch(s); handleEvents();
+  render();
+  if (now - lastSave > 5000) { lastSave = now; save(); }
+}
+setInterval(loop, 200);
+let wiping = false;
+const saveNow = () => { if (!wiping && started) save(); };
+addEventListener('pagehide', saveNow);
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
+
+// keyboard
+addEventListener('keydown', (e) => {
+  if (!started || e.target.tagName === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === 'escape') { if (!$('modal').hidden) $('modal').hidden = true; else setPaused(!paused); return; }
+  if (k === 'p') { setPaused(!paused); return; }
+  if (k === 'm') { $('muteBtn').click(); return; }
+  if (paused) return;
+  if (/^[1-9]$/.test(k)) { const c = S.unlockedCrops(s)[+k - 1]; if (c) { ui.seed = c.id; seedKey = ''; renderSeeds(); } }
+  if (k === 'h' && s.upg.basket) $('harvestAll').click();
+  if (k === 'w' && s.upg.can) $('waterAll').click();
+  if (k === 's') $('sellQuick').click();
+});
+
+// test hook (read-only use in automated checks)
+window.__farm = { get s() { return s; }, S, D, save };
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
