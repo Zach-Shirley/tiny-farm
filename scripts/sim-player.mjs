@@ -14,15 +14,16 @@ const mark = (what) => log.push([s.t, what]);
 const seen = new Set();
 let lastLevel = 1, expired = 0;
 
-function effRate(c) {   // coins per second per tile, watered when we can keep it wet
-  const g = S.growMult(s, c) * D.WATER_MULT;
+const GLASS = !process.env.NOGLASS;   // NOGLASS=1 reproduces the v1.3 bot, which ignored greenhouses
+function effRate(c, glass = false) {   // coins per second per tile, watered when we can keep it wet
+  const g = S.growMult(s, c, glass && GLASS) * D.WATER_MULT;
   return (S.sellPrice(s, c.id) - S.seedCost(s, c.id)) / (c.grow / g);
 }
-function bestCrop(maxCost = Infinity) {
+function bestCrop(maxCost = Infinity, glass = false) {
   let best = null, br = -1;
   for (const c of S.unlockedCrops(s)) {
     if (S.seedCost(s, c.id) > maxCost) continue;
-    const r = effRate(c); if (r > br) { br = r; best = c; }
+    const r = effRate(c, glass); if (r > br) { br = r; best = c; }
   }
   return best || S.CROP.turnip;
 }
@@ -56,7 +57,7 @@ function purchases() {
     if (r >= 0) add(D.HELPER_COST(S.helperCount(s)) * 0.5, () => S.hireHelper(s, r, bestCrop().id), 'helper');
     s.helpers.forEach((h, i) => { if (h && h.lvl < D.HELPER_MAX) add(D.HELPER_LVL_COST(h.lvl) * 1.5, () => S.trainHelper(s, i), 'train'); });
   }
-  for (const u of D.UPGRADES) if (s.upg[u.id] < u.max && s.level >= u.lvl) add(S.upgCost(s, u.id) * (u.id === 'farmhouse' && profile !== 'idle' ? 3 : 1), () => S.buyUpgrade(s, u.id), u.id);
+  for (const u of D.UPGRADES) if (s.upg[u.id] < u.max && s.level >= u.lvl) add(S.upgCost(s, u.id) * (u.id === 'farmhouse' && profile !== 'idle' ? 3 : u.id === 'greenhouse' && process.env.GLASSFIRST ? 0.25 : 1), () => S.buyUpgrade(s, u.id), u.id);
   for (const a of D.ANIMALS) if (s.level >= a.lvl && s.animals[a.id].n < S.homeCap(s, a.id)) add(S.animalCost(s, a.id) * (projKeep(a.product) > 0 ? 0.3 : 1.2), () => S.buyAnimal(s, a.id), a.id);
   return out.sort((a, b) => a.cost - b.cost);
 }
@@ -99,7 +100,7 @@ function visit() {
   for (let i = 0; i < s.tiles.length && taps > 0; i++) {
     if (!S.unlocked(s, i) || s.tiles[i].c || s.helpers[S.tileRow(i)]) continue;
     const want = Object.keys(need).find(id => S.CROP[id].lvl <= s.level && S.seedCost(s, id) <= s.coins);
-    const id = want || bestCrop(s.coins).id;
+    const id = want || bestCrop(s.coins, S.underGlass(s, i)).id;
     if (S.plant(s, i, id)) { taps--; if (want && --need[want] <= 0) delete need[want]; }
   }
   // water
@@ -121,8 +122,16 @@ function visit() {
   // helper seeds follow the best crop
   // one helper row per crop that orders or the project still need, the rest on the best earner
   const wants = Object.keys(neededCrops()).filter(id => S.CROP[id].lvl <= s.level);
-  const best = bestCrop().id;
-  s.helpers.forEach((h, i) => { if (!h) return; h.seed = wants.length ? wants.shift() : best; });
+  // off-season wants go to glass rows first, then the rest fill the open rows
+  const glassRows = s.helpers.map((h, i) => h && i < S.greenRows(s) && GLASS ? i : -1).filter(i => i >= 0);
+  const assigned = {};
+  if (GLASS) for (const id of wants.filter(id => S.offSeason(s, S.CROP[id]))) if (glassRows.length) assigned[glassRows.shift()] = id;
+  const left = wants.filter(id => !Object.values(assigned).includes(id));
+  s.helpers.forEach((h, i) => {
+    if (!h) return;
+    const glass = i < S.greenRows(s);
+    h.seed = assigned[i] || (left.length ? left.shift() : bestCrop(Infinity, glass).id);
+  });
 }
 
 const hmx = (t) => `${Math.floor(t / 3600)}h${String(Math.floor(t % 3600 / 60)).padStart(2, "0")}`;
@@ -142,7 +151,7 @@ while (s.t < end) {
   }
   s.ev.length = 0;
   for (const [k, cond] of [['first helper', S.helperCount(s) >= 1], ['all land', s.rows === 8 && s.cols === 6], ['8 helpers', S.helperCount(s) === 8],
-    ['first chicken', s.animals.chicken.n > 0], ['first cow', s.animals.cow.n > 0], ['first pig', s.animals.pig.n > 0]]) {
+    ['first chicken', s.animals.chicken.n > 0], ['first cow', s.animals.cow.n > 0], ['first pig', s.animals.pig.n > 0], ['greenhouse 1', S.greenRows(s) >= 1], ['greenhouse 2', S.greenRows(s) >= 2]]) {
     if (cond && !seen.has(k)) { seen.add(k); mark(k); }
   }
 }

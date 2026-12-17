@@ -181,3 +181,11 @@ main, .hud, .tabs { position: relative; z-index: 2; }
   background: linear-gradient(135deg, rgba(220,240,255,.38) 0 30%, rgba(255,255,255,.55) 32% 38%, rgba(200,230,250,.25) 40% 100%);
   pointer-events: none; z-index: 1; }
 .tile.gh .pb { z-index: 2; }
+/* juice */
+.tile:active svg { transform: scale(.93); transition: transform .06s; }
+.popIcon { position: fixed; width: 36px; height: 36px; pointer-events: none; z-index: 46; animation: hop .7s ease-out forwards; }
+.popIcon svg { width: 100%; height: 100%; filter: url(#wob); }
+@keyframes hop { 0% { transform: translate(0, 0) scale(.6); } 35% { transform: translate(calc(var(--dx) * .5), -34px) scale(1.15); } 100% { transform: translate(var(--dx), -70px) scale(.8); opacity: 0; } }
+.burst { position: fixed; left: 50%; top: 38%; z-index: 47; pointer-events: none; }
+.burst span { position: absolute; font-size: 20px; animation: burst 1.1s ease-out forwards; }
+@keyframes burst { 0% { transform: translate(0, 0) scale(.4) rotate(0); opacity: 1; } 100% { transform: translate(var(--x), var(--y)) scale(1) rotate(200deg); opacity: 0; } }

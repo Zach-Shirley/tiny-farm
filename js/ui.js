@@ -68,10 +68,34 @@ function floater(text, x, y) {
   el.style.left = (x - 10) + 'px'; el.style.top = (y - 20) + 'px';
   document.body.appendChild(el); setTimeout(() => el.remove(), 900);
 }
+// the picked crop hops out of its patch and fades toward the top of the screen
+function popIcon(id, i) {
+  const t = tileEls[i]; if (!t || reduceMotion) return;
+  const r = t.getBoundingClientRect(), el = document.createElement('div');
+  el.className = 'popIcon'; el.innerHTML = A.svg(A.itemIcon(id));
+  el.style.left = (r.left + r.width / 2 - 18) + 'px'; el.style.top = (r.top + r.height / 2 - 22) + 'px';
+  el.style.setProperty('--dx', ((Math.random() - 0.5) * 40).toFixed(0) + 'px');
+  document.body.appendChild(el); setTimeout(() => el.remove(), 700);
+}
+// a burst of leaves for level-ups
+function leafBurst() {
+  if (reduceMotion) return;
+  const box = document.createElement('div'); box.className = 'burst';
+  const ch = ['🍃', '🌿', '✿', '🌼'];
+  for (let k = 0; k < 18; k++) {
+    const sp = document.createElement('span'); sp.textContent = ch[k % 4];
+    const a = (k / 18) * Math.PI * 2, d = 90 + Math.random() * 80;
+    sp.style.setProperty('--x', (Math.cos(a) * d).toFixed(0) + 'px'); sp.style.setProperty('--y', (Math.sin(a) * d - 40).toFixed(0) + 'px');
+    sp.style.animationDelay = (Math.random() * 0.12).toFixed(2) + 's';
+    box.appendChild(sp);
+  }
+  document.body.appendChild(box); setTimeout(() => box.remove(), 1300);
+}
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 function handleEvents() {
   for (const e of s.ev) {
     if (e.type === 'level') {
-      sfx.level();
+      sfx.level(); leafBurst();
       const un = [...e.crops.map(n => n + ' seeds'), ...e.animals.map(n => n + 's')];
       if (e.level === 2) un.push('the village board');
       if (e.level === D.HELPER_UNLOCK_LVL) un.push('helpers (Shop)');
@@ -156,7 +180,7 @@ function tileAt(e) { const el = document.elementFromPoint(e.clientX, e.clientY)?
 function act(i, kind, e) {
   if (kind === 'harvest') {
     const id = S.harvest(s, i); if (!id) return false;
-    sfx.harvest(); if (e) floater('+' + S.CROP[id].xp + 'xp', e.clientX, e.clientY);
+    sfx.harvest(); popIcon(id, i); if (e) floater('+' + S.CROP[id].xp + 'xp', e.clientX, e.clientY);
   } else if (kind === 'plant') {
     if (!S.plant(s, i, ui.seed)) {
       if (!paint?.warned) { sfx.no(); flashHint(S.CROP[ui.seed].lvl > s.level ? 'That seed is still locked.' : `Not enough coins for ${S.CROP[ui.seed].name} seeds (${S.seedCost(s, ui.seed)}). Sell some crops!`); if (paint) paint.warned = true; }
@@ -237,9 +261,10 @@ $('waterAll').onclick = () => { const n = S.waterAll(s); if (n) sfx.water(); els
 $('sellQuick').onclick = (e) => { const v = S.sellAll(s, true); if (v) { sfx.coin(); floater('+' + fmt(v), e.clientX, e.clientY); bumpCoins(); } afterAction(); };
 function bumpCoins() { const el = $('coinChip'); el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
 
-let lastSeason = -1;
+let lastSeason = -1, shownCoins = s.coins;
 function renderHud() {
-  $('coins').textContent = fmt(s.coins);
+  shownCoins = Math.abs(s.coins - shownCoins) < 1 || reduceMotion ? s.coins : shownCoins + (s.coins - shownCoins) * 0.35;
+  $('coins').textContent = fmt(shownCoins);
   $('level').textContent = s.level;
   $('xpBar').style.width = Math.min(100, (s.xp / S.xpNeed(s)) * 100) + '%';
   $('hearts').textContent = fmt(s.hearts);
