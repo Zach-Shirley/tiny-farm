@@ -15,8 +15,8 @@ Plant, water and harvest crops on a small plot that grows. Crops grow in real ti
 - Greenhouses (up to 2 rows from the top): crops under glass grow as if in season all year.
 - After the Harvest Festival, a County Fair every season: enter its showcase item (always something your farm can produce) for bronze, silver and gold ribbons, each worth +2% on every sale.
 - 12 decorations for the farm yard (scarecrow to hot-air balloon). Decor adds charm: +0.1% on every sale per charm point, and visitors come sooner.
-- Visitors at the farm gate (from level 3): some want a few goods and pay well, some just look around and tip. Each one you look after sends a postcard from their town; 12 towns, and the further ones only come once the farm is charming enough.
-- 38 achievements, offline progress (2 hours at first, up to 12), autosave.
+- Visitors at the farm gate (from level 3): some want a few goods and pay well, some just look around and tip. Each one you look after sends a postcard from their town; 12 towns, and the further ones only come once the farm is charming enough. Visitors who arrive while you're away wait three times as long, and the welcome-back note says who came and who left. Eight postcards from one town make it a friend town, which sends a gift every season (offline too).
+- 40 achievements, offline progress (2 hours at first, up to 12), autosave.
 
 ## Tech
 
@@ -32,6 +32,7 @@ No build step and no dependencies: plain ES modules served as static files.
 
 - `node scripts/sim-player.mjs <mixed|active|casual> [hours]` plays the real rules with a simulated player and prints when milestones land.
 - `node scripts/save-compat.mjs` loads a real v1 save (`scripts/fixtures/v1-save.json`) with the current rules and plays on.
+- `node scripts/fmt-check.mjs` checks big-number formatting.
 - `node scripts/fair-check.mjs` checks that every fair showcase, dish order and visitor wish is producible, across 300 random farms.
 - `node scripts/smoke.cjs <folder with node_modules/playwright>` plays the page in headless, muted Chromium at 375x812 touch and at desktop size.
 

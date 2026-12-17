@@ -155,6 +155,7 @@ while (s.t < end) {
     if (e.type === 'orderLeft') expired++;
     if (e.type === 'ribbon' && e.tier === 3) mark('fair gold');
     if (e.type === 'visitor' && e.first) mark('postcard ' + e.town);
+    if (e.type === 'visitor' && (s.cards[e.town] || 0) === D.FRIEND_CARDS) mark('friend ' + e.town);
   }
   s.ev.length = 0;
   for (const [k, cond] of [['first helper', S.helperCount(s) >= 1], ['all land', s.rows === 8 && s.cols === 6], ['8 helpers', S.helperCount(s) === 8],
@@ -165,6 +166,7 @@ while (s.t < end) {
 const hm = (t) => `${Math.floor(t / 3600)}h${String(Math.floor(t % 3600 / 60)).padStart(2, '0')}`;
 console.log(`cooked=${s.stats.cooked} profile=${profile}  played ${hours}h  level=${s.level} coins=${S.fmt(s.coins)} earned=${S.fmt(s.stats.earned)} orders=${s.stats.orders} hearts=${s.hearts} ach=${Object.keys(s.ach).length}/${D.ACHIEVEMENTS.length}`);
 for (const [t, w] of log) if (!w.startsWith('ach') || process.argv.includes('--ach')) console.log(hm(t).padEnd(6), w);
+console.log('friend towns:', S.friendTowns(s).length, 'gift coins/season:', S.fmt(S.giftValue(s) * S.friendTowns(s).length), 'gifts:', s.stats.gifts, 'missed visitors:', s.stats.missed);
 console.log('decor:', D.DECOR.filter(d => s.decor[d.id]).length + '/' + D.DECOR.length, 'charm:', S.charm(s), 'visitors served:', s.stats.visitors, 'postcards:', Object.keys(s.cards).length + '/' + D.TOWNS.length);
 console.log('ribbons:', s.ribbons, 'golds:', s.stats.golds, 'orders expired:', expired);
 console.log('projects:', D.PROJECTS.map(p => `${p.id}:${s.proj[p.id].done ? 'done' : Math.round(100 * s.proj[p.id].coins / p.coins) + '%c'}`).join(' '));

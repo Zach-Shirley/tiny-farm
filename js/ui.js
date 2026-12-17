@@ -50,6 +50,13 @@ function showAway(sum) {
   if (sum.harvested) parts.push(`Your helpers picked <b>${fmt(sum.harvested)}</b> crops.`);
   if (sum.coins > 0) parts.push(`You earned <b>${fmt(sum.coins)}</b> coins.`);
   if (sum.products) parts.push(`Your animals made <b>${fmt(sum.products)}</b> goods, waiting to be collected.`);
+  if (sum.visitorsCame || sum.visitorsMissed) {
+    let v = `${sum.visitorsCame} visitor${sum.visitorsCame === 1 ? '' : 's'} came by.`;
+    if (sum.visitorsWaiting) v += ` <b>${sum.visitorsWaiting}</b> ${sum.visitorsWaiting === 1 ? 'is' : 'are'} still waiting at the gate.`;
+    if (sum.visitorsMissed) v += ` ${sum.visitorsMissed} couldn't wait and went home.`;
+    parts.push(v);
+  }
+  if (sum.gifts) parts.push(`💌 Friend towns sent ${sum.gifts} gift${sum.gifts > 1 ? 's' : ''}.`);
   if (sum.seasons) parts.push(`${sum.seasons} season change${sum.seasons > 1 ? 's' : ''} went by.`);
   if (!parts.length) parts.push('Your crops kept growing. Hire helpers to keep the farm busy while you\'re away.');
   modal(`<h2>Welcome back!</h2><p class="muted">You were away ${fmtTime(sum.away)}.</p><p>${parts.join('<br>')}</p>${sum.capped ? `<p class="muted"><small>Offline progress is capped at ${fmtTime(sum.simulated)}. A cosier farmhouse in the Shop lets it run longer.</small></p>` : ''}`, [{ label: 'Lovely', primary: true }]);
@@ -109,6 +116,8 @@ function handleEvents() {
     else if (e.type === 'fair') toast(`🎀 <b>County Fair</b>: this season's showcase is ${nameOf(e.item)}. See the Village tab.`, 4500);
     else if (e.type === 'ribbon') { sfx.ach(); toast(`🎀 <b>${['Bronze', 'Silver', 'Gold'][e.tier - 1]} ribbon!</b> +${fmt(e.coins)} coins, and everything sells for a little more.`, 4000); }
     else if (e.type === 'visitorCame') { if (ui.tab !== 'village') toast(`🧳 ${e.name} from ${townName(e.town)} is at the gate.`, 2400); }
+    else if (e.type === 'visitorLeft') toast(`${e.name} from ${townName(e.town)} couldn't wait any longer and headed home.`, 2400);
+    else if (e.type === 'gifts') { sfx.coin(); toast(`💌 Gifts from ${e.n} friend town${e.n > 1 ? 's' : ''}: +${fmt(e.coins)} coins`, 3000); }
     else if (e.type === 'visitor') { sfx.coin(); toast(`${e.name} heads home happy. +${fmt(e.coins)} coins${e.first ? `<br>📮 <b>New postcard</b> from ${townName(e.town)}!` : ''}`, e.first ? 3800 : 2400); }
     else if (e.type === 'season') { const se = D.SEASONS[e.season]; toast(`${se.icon} <b>${se.name}</b> has come. ${thrivingList(e.season)}`, 4500); }
   }
@@ -247,13 +256,24 @@ function renderYard() {
   if (el.hidden === open) { el.hidden = !open; layoutKey = ''; layoutField(); }
   if (!open) return;
   let h = '';
-  for (const d of D.DECOR) if (s.decor[d.id]) h += `<span class="dec" title="${d.name}">${A.svg(A.DECOR_ART[d.id])}</span>`;
-  if (!h) h = `<span class="yardNote">Decor from the Shop makes the farm charming.</span>`;
+  const owned = D.DECOR.filter(d => s.decor[d.id]);
+  for (const d of owned) h += `<span class="dec" title="${d.name}">${A.svg(A.DECOR_ART[d.id])}</span>`;
+  h = owned.length ? `<span class="decs">${h}</span>` : `<span class="yardNote">Decor from the Shop makes the farm charming.</span>`;
   h += `<span class="gate">`;
   s.visitors.forEach((v, k) => { h += `<span class="vis ${S.canServe(s, k) ? 'ok' : ''}" title="${v.name} from ${townName(v.town)}">${A.svg(A.visitorArt(v.name))}${S.canServe(s, k) ? '<i>!</i>' : ''}</span>`; });
   h += `</span>`;
   el.innerHTML = h;
+  // many decorations on a narrow screen: two rows of smaller pictures instead of overlapping
+  const decs = el.querySelector('.decs');
+  if (decs) {
+    const avail = el.clientWidth - el.querySelector('.gate').offsetWidth - 20, n = owned.length;
+    const two = n * 37 > avail;
+    const size = two ? Math.max(16, Math.min(25, Math.floor(avail / Math.ceil(n / 2)) - 1)) : 36;
+    decs.classList.toggle('two', two); decs.style.setProperty('--ds', size + 'px');
+    if (el.classList.contains('two') !== two) { el.classList.toggle('two', two); layoutKey = ''; layoutField(); }
+  }
 }
+addEventListener('resize', () => { yardKey = ''; });
 $('yard').addEventListener('click', () => showTab('village'));
 
 // ---------- farm bar, hud ----------
@@ -392,20 +412,21 @@ function gateHtml() {
   const ch = S.charm(s);
   let h = `<div class="secTitle">At the gate <small>✿ ${ch} charm · +${(ch * D.CHARM_PRICE * 100).toFixed(1)}% prices</small></div>`;
   s.visitors.forEach((v, k) => {
-    const ok = S.canServe(s, k), left = D.VISIT_LIFE - (s.t - v.born);
+    const ok = S.canServe(s, k), left = S.visitorLeavesIn(s, v);
     h += `<div class="card order ${ok ? 'ready' : ''}"><div class="rowC"><span class="art" style="width:46px;height:46px">${A.svg(A.visitorArt(v.name))}</span><div class="grow1"><b>${v.name}</b> <small>from ${townName(v.town)}</small><br>
       <small>${v.want ? `would love ${ic(v.want)} <span class="need ${ok ? 'ok' : 'no'}">${Math.min(s.inv[v.want] || 0, v.q)}/${v.q} ${nameOf(v.want)}</span>` : 'just came to look around.'}</small><br>
-      <small class="muted">${v.want ? 'pays' : 'tips'} ${coinsTxt(v.coins)} · leaves in ${fmtTime(left)}</small></div>
+      <small class="muted">${v.want ? 'pays' : 'tips'} ${coinsTxt(v.coins)} · leaves in ${fmtTime(left)}${v.away ? ' · waited for you' : ''}</small></div>
       ${btn(v.want ? 'Sell to them' : 'Show around', 'serve', { arg: k, disabled: !ok, cls: ok ? 'primary small' : 'small' })}</div></div>`;
   });
   if (s.visitors.length < S.visitCap(s)) h += `<div class="card muted" style="text-align:center">Someone new comes by in about ${fmtTime(Math.max(0, s.visitTimer))}. More charm brings them sooner.</div>`;
   const got = D.TOWNS.filter(t => s.cards[t.id]).length;
-  h += `<div class="card"><b>Postcards</b> <small>${got} / ${D.TOWNS.length} towns · each visitor you look after sends one home</small><div class="cards">`;
+  const fr = S.friendTowns(s).length;
+  h += `<div class="card"><b>Postcards</b> <small>${got} / ${D.TOWNS.length} towns · each visitor you look after sends one home. ${D.FRIEND_CARDS} from one town make it a <b>friend town</b>, which sends a gift every season.</small><div class="cards">`;
   for (const t of D.TOWNS) {
-    const n = s.cards[t.id] || 0, reach = t.charm <= ch;
-    h += `<span class="pc ${n ? 'got' : reach ? '' : 'far'}" title="${t.name}">${n ? '📮' : reach ? '✉' : '🔒'}<small>${n || reach ? t.name : `✿${t.charm}`}</small></span>`;
+    const n = s.cards[t.id] || 0, reach = t.charm <= ch, friend = n >= D.FRIEND_CARDS;
+    h += `<span class="pc ${friend ? 'friend' : n ? 'got' : reach ? '' : 'far'}" title="${t.name}: ${n} postcard${n === 1 ? '' : 's'}">${friend ? '💌' : n ? '📮' : reach ? '✉' : '🔒'}<small>${n || reach ? t.name : `✿${t.charm}`}</small>${n && !friend ? `<small class="muted">${n}/${D.FRIEND_CARDS}</small>` : friend ? '<small>friend</small>' : ''}</span>`;
   }
-  h += `</div></div>`;
+  h += `</div>${fr ? `<small>💌 ${fr} friend town${fr > 1 ? 's' : ''}: ${coinsTxt(S.giftValue(s) * fr)} in gifts each season, even while you're away.</small>` : ''}</div>`;
   return h;
 }
 

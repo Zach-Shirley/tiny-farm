@@ -54,7 +54,17 @@ const srv = http.createServer((q, r) => {
       const sw = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
       const fair = await p.evaluate(() => { const { s, S } = window.__farm; const g = S.deliverFair(s); return { item: s.fair.item, tiers: s.fair.tiers, gave: g, ribbons: s.ribbons, orderBorn: s.orders.every(o => typeof o.born === 'number') }; });
       const gate = await p.evaluate(() => { const { s, S } = window.__farm; s.visitTimer = 0; S.tick(s, 1); const v = s.visitors[0]; if (v && v.want) s.inv[v.want] = (s.inv[v.want] || 0) + v.q; const before = s.stats.visitors; const ok = S.serveVisitor(s, 0); return { charm: S.charm(s), decor: Object.keys(s.decor).length, served: ok && s.stats.visitors === before + 1, cards: Object.keys(s.cards).length, yard: !document.getElementById('yard').hidden, yardDecor: document.querySelectorAll('#yard .dec').length }; });
-      res[name] = { gate, fair, st1, coinsAfterSell, pauseFroze: pausedT === stillT, savedCoins: before, reloadedCoins: after, scrollW: sw, errs };
+      await p.evaluate(() => { const { s, S, D } = window.__farm; S.addXp(s, 1e7); s.coins += 1e9; for (const d of D.DECOR) S.buyDecor(s, d.id); s.visitTimer = 0; S.tick(s, 1); s.visitTimer = 0; S.tick(s, 1); });
+      await p.waitForTimeout(600);
+      await p.screenshot({ path: `${OUT}/${name}-4-alldecor.png` });
+      const yard = await p.evaluate(() => {
+        const y = document.getElementById('yard').getBoundingClientRect(), r = [...document.querySelectorAll('#yard .dec, #yard .vis')].map(e => e.getBoundingClientRect());
+        let overlap = 0, outside = 0;
+        for (let i = 0; i < r.length; i++) { if (r[i].left < y.left - 1 || r[i].right > y.right + 1 || r[i].top < y.top - 1 || r[i].bottom > y.bottom + 1) outside++; for (let j = i + 1; j < r.length; j++) if (r[i].left < r[j].right - 1 && r[j].left < r[i].right - 1 && r[i].top < r[j].bottom - 1 && r[j].top < r[i].bottom - 1) overlap++; }
+        const { s, S } = window.__farm; const sum = S.catchUp(s, 3 * 3600);
+        return { items: r.length, overlap, outside, decSize: Math.round(r[0].width), away: { came: sum.visitorsCame, waiting: sum.visitorsWaiting, missed: sum.visitorsMissed, gifts: sum.gifts } };
+      });
+      res[name] = { yard, gate, fair, st1, coinsAfterSell, pauseFroze: pausedT === stillT, savedCoins: before, reloadedCoins: after, scrollW: sw, errs };
       await ctx.close();
     }
   } catch (e) { res.error = e.stack; }

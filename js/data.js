@@ -154,6 +154,8 @@ export const ACHIEVEMENTS = [
   { id: 'visitor1',     name: 'Open Gate',         desc: 'Look after your first visitor.' },
   { id: 'visitor50',    name: 'Talk of the County', desc: 'Look after 50 visitors.' },
   { id: 'cards6',       name: 'Pen Pals',          desc: 'Collect 6 different postcards.' },
+  { id: 'friend1',      name: 'Pen Friend',        desc: 'Make a friend town (8 postcards from it).' },
+  { id: 'friend6',      name: 'Well Connected',    desc: 'Have 6 friend towns.' },
   { id: 'cardsAll',     name: 'Postcard Wall',     desc: 'Collect a postcard from every town.' },
 ];
 
@@ -174,6 +176,8 @@ export const DECOR = [
 ];
 export const CHARM_PRICE = 0.001;              // +0.1% sale prices per charm point
 // Visitors come to the farm gate. Each town sends visitors only once the farm has enough charm.
+export const VISIT_AWAY_WAIT = 3;            // visitors who arrive while you're away wait this many times longer
+export const FRIEND_CARDS = 8, FRIEND_GIFT = 2;   // 8 postcards from a town make it a friend; each friend sends 2x your best crop's price every season
 export const VISIT_LVL = 3, VISIT_EVERY = 600, VISIT_LIFE = 20 * 60, VISIT_CAP = 2;
 export const TOWNS = [
   { id: 'brookside', name: 'Brookside',    charm: 0 },

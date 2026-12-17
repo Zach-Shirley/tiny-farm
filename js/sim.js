@@ -30,7 +30,7 @@ export function newState(nowMs = Date.now()) {
     fair: null, ribbons: 0,
     kitchen: { slots: [{ r: null, left: 0, rep: true }] },
     decor: {}, visitors: [], visitTimer: 90, cards: {},
-    stats: { visitors: 0, harvested: 0, watered: 0, planted: 0, earned: 0, orders: 0, products: 0, cooked: 0, golds: 0, seasons: 0, grown: {}, bestAway: 0, winterThrive: 0 },
+    stats: { visitors: 0, missed: 0, gifts: 0, harvested: 0, watered: 0, planted: 0, earned: 0, orders: 0, products: 0, cooked: 0, golds: 0, seasons: 0, grown: {}, bestAway: 0, winterThrive: 0 },
     ach: {},
     tut: 0,
     lastSeen: nowMs,
@@ -418,6 +418,14 @@ function makeVisitor(s) {
   v.coins = Math.round(v.q * sellPrice(s, it.id) * (1.8 + charm(s) / 150));
   return v;
 }
+// friend towns: look after enough visitors from a town and it sends a gift every season
+export const friendTowns = (s) => D.TOWNS.filter(t => (s.cards[t.id] || 0) >= D.FRIEND_CARDS);
+export const giftValue = (s) => Math.round(Math.max(...unlockedCrops(s).map(c => sellPrice(s, c.id))) * D.FRIEND_GIFT);
+function friendGifts(s) {
+  const n = friendTowns(s).length; if (!n) return;
+  const coins = giftValue(s) * n; addCoins(s, coins); s.stats.gifts += n;
+  emit(s, { type: 'gifts', n, coins });
+}
 export const canServe = (s, k) => { const v = s.visitors[k]; return !!v && (!v.want || (s.inv[v.want] || 0) >= v.q); };
 export function serveVisitor(s, k) {
   if (!canServe(s, k)) return false;
@@ -430,11 +438,17 @@ export function serveVisitor(s, k) {
   emit(s, { type: 'visitor', name: v.name, town: v.town, coins: v.coins, first });
   return true;
 }
+// while you're away, visitors wait three times as long at the gate
+let awayNow = false;
+export const visitorLeavesIn = (s, v) => (v.away ? D.VISIT_LIFE * D.VISIT_AWAY_WAIT : D.VISIT_LIFE) - (s.t - v.born);
 function visitorTick(s, dt) {
-  for (let k = s.visitors.length - 1; k >= 0; k--) if (s.t - s.visitors[k].born >= D.VISIT_LIFE) s.visitors.splice(k, 1);
+  for (let k = s.visitors.length - 1; k >= 0; k--) if (visitorLeavesIn(s, s.visitors[k]) <= 0) {
+    const v = s.visitors.splice(k, 1)[0]; s.stats.missed++;
+    emit(s, { type: 'visitorLeft', name: v.name, town: v.town });
+  }
   if (!visitsOpen(s) || s.visitors.length >= visitCap(s)) return;
   s.visitTimer -= dt;
-  if (s.visitTimer <= 0) { const v = makeVisitor(s); s.visitors.push(v); s.visitTimer = visitEvery(s) * (0.7 + rand(s) * 0.6); emit(s, { type: 'visitorCame', name: v.name, town: v.town }); }
+  if (s.visitTimer <= 0) { const v = makeVisitor(s); if (awayNow) v.away = true; s.visitors.push(v); s.visitTimer = visitEvery(s) * (0.7 + rand(s) * 0.6); emit(s, { type: 'visitorCame', name: v.name, town: v.town }); }
 }
 
 // ---------- orders ----------
@@ -540,21 +554,24 @@ export function tick(s, dt) {
     s.orderTimer -= dt;
     if (s.orderTimer <= 0) { s.orders.push(makeOrder(s)); s.orderTimer = 25; }
   }
-  if (seasonIdx(s) !== before) { s.stats.seasons++; emit(s, { type: 'season', season: seasonIdx(s) }); }
+  if (seasonIdx(s) !== before) { s.stats.seasons++; emit(s, { type: 'season', season: seasonIdx(s) }); friendGifts(s); }
 }
 
 // Offline catch-up in coarse steps. Returns a summary of what happened.
 export function catchUp(s, seconds) {
   const cap = offlineCap(s), secs = Math.max(0, Math.min(seconds, cap));
-  const b = { coins: s.coins, harvested: s.stats.harvested, products: animalStore(s), level: s.level, t: s.t };
+  awayNow = true;
+  const b = { visitors: s.stats.visitors, missed: s.stats.missed, gifts: s.stats.gifts, coins: s.coins, harvested: s.stats.harvested, products: animalStore(s), level: s.level, t: s.t };
   const evSave = s.ev; s.ev = [];
   let left = secs;
   while (left > 0) { const d = Math.min(5, left); tick(s, d); left -= d; }
+  awayNow = false;
+  const came = s.ev.filter(e => e.type === 'visitorCame').length;
   const levelEv = s.ev.filter(e => e.type === 'level' || e.type === 'project');
   s.ev = evSave; for (const e of levelEv) emit(s, e);
   s.stats.bestAway = Math.max(s.stats.bestAway, seconds);
   return { away: seconds, simulated: secs, capped: seconds > cap, coins: s.coins - b.coins, harvested: s.stats.harvested - b.harvested,
-    products: animalStore(s) - b.products, levels: s.level - b.level, seasons: Math.floor(s.t / D.SEASON_LEN) - Math.floor(b.t / D.SEASON_LEN) };
+    products: animalStore(s) - b.products, visitorsCame: came, visitorsWaiting: s.visitors.length, visitorsMissed: s.stats.missed - b.missed, gifts: s.stats.gifts - b.gifts, levels: s.level - b.level, seasons: Math.floor(s.t / D.SEASON_LEN) - Math.floor(b.t / D.SEASON_LEN) };
 }
 const animalStore = (s) => D.ANIMALS.reduce((a, x) => a + s.animals[x.id].store, 0);
 
@@ -576,6 +593,7 @@ const ACH_TEST = {
   glass: s => greenRows(s) > 0,
   decor1: s => charm(s) > 0, decorAll: s => D.DECOR.every(d => s.decor[d.id]),
   visitor1: s => s.stats.visitors >= 1, visitor50: s => s.stats.visitors >= 50,
+  friend1: s => friendTowns(s).length >= 1, friend6: s => friendTowns(s).length >= 6,
   cards6: s => Object.keys(s.cards).length >= 6, cardsAll: s => D.TOWNS.every(t => s.cards[t.id]),
   chef1: s => s.stats.cooked >= 1, chef100: s => s.stats.cooked >= 100,
 };
@@ -591,9 +609,10 @@ export function fmt(n) {
   let out;
   if (n < 1000) out = String(Math.floor(n));
   else {
-    const e = Math.min(SUFFIX.length - 1, Math.floor(Math.log10(n) / 3));
-    const v = n / Math.pow(1000, e);
-    out = (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2)).replace(/\.?0+$/, '') + SUFFIX[e];
+    let e = Math.min(SUFFIX.length - 1, Math.floor(Math.log10(n) / 3));
+    let v = n / Math.pow(1000, e);
+    if (v >= 999.5 && e < SUFFIX.length - 1) { e++; v /= 1000; }   // 999,999 reads 1M, not 1000K
+    out = (v >= 100 ? v.toFixed(0) : (v >= 10 ? v.toFixed(1) : v.toFixed(2)).replace(/\.?0+$/, '')) + SUFFIX[e];
     if (e === SUFFIX.length - 1 && n >= 1e36) out = n.toExponential(2);
   }
   return (neg ? '-' : '') + out;
