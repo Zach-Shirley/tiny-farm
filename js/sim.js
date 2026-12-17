@@ -402,15 +402,16 @@ function makeVisitor(s) {
   const tw = towns.map(t => s.cards[t.id] ? 1 : 3), tot = tw.reduce((a, b) => a + b, 0);
   let r = rand(s) * tot, ti = 0; for (; ti < towns.length - 1; ti++) { r -= tw[ti]; if (r <= 0) break; }
   const v = { name: D.VISITOR_NAMES[Math.floor(rand(s) * D.VISITOR_NAMES.length)], town: towns[ti].id, want: null, q: 0, coins: 0, born: s.t };
-  if (rand(s) < 0.3) {   // a sightseer: just wants to look around, and tips
+  const pool = [];
+  // crops: only ones in season now, or ones already in the barn (enough for the smallest ask)
+  for (const c of unlockedCrops(s)) if (!offSeason(s, c) || (s.inv[c.id] || 0) >= 3) pool.push({ id: c.id, w: thrives(s, c) ? 2 : offSeason(s, c) ? 0.5 : 1, q: [3, offSeason(s, c) ? Math.max(3, Math.min(8, s.inv[c.id])) : 8] });
+  for (const a of D.ANIMALS) if (s.animals[a.id].n > 0) pool.push({ id: a.product, w: 1.2, q: [2, 4] });
+  for (const rc of unlockedRecipes(s)) if (kitchenOpen(s) && canProduce(s, rc)) pool.push({ id: rc.id, w: 0.8, q: [1, 2] });
+  if (rand(s) < 0.3 || !pool.length) {   // a sightseer: just wants to look around, and tips (also when nothing fits right now)
     const top = Math.max(...unlockedCrops(s).map(c => sellPrice(s, c.id)));
     v.coins = Math.round(top * (2 + charm(s) / 20));
     return v;
   }
-  const pool = [];
-  for (const c of unlockedCrops(s)) pool.push({ id: c.id, w: thrives(s, c) ? 2 : offSeason(s, c) ? 0.3 : 1, q: [3, 8] });
-  for (const a of D.ANIMALS) if (s.animals[a.id].n > 0) pool.push({ id: a.product, w: 1.2, q: [2, 4] });
-  for (const rc of unlockedRecipes(s)) if (kitchenOpen(s) && canProduce(s, rc)) pool.push({ id: rc.id, w: 0.8, q: [1, 2] });
   let tw2 = pool.reduce((a, x) => a + x.w, 0), r2 = rand(s) * tw2, k = 0;
   for (; k < pool.length - 1; k++) { r2 -= pool[k].w; if (r2 <= 0) break; }
   const it = pool[k];
@@ -444,7 +445,7 @@ export const visitorLeavesIn = (s, v) => (v.away ? D.VISIT_LIFE * D.VISIT_AWAY_W
 function visitorTick(s, dt) {
   for (let k = s.visitors.length - 1; k >= 0; k--) if (visitorLeavesIn(s, s.visitors[k]) <= 0) {
     const v = s.visitors.splice(k, 1)[0]; s.stats.missed++;
-    emit(s, { type: 'visitorLeft', name: v.name, town: v.town });
+    emit(s, { type: 'visitorLeft', name: v.name, town: v.town, want: v.want });
   }
   if (!visitsOpen(s) || s.visitors.length >= visitCap(s)) return;
   s.visitTimer -= dt;
@@ -505,9 +506,22 @@ function projectReserve(s, id) {
   return 0;
 }
 
+// ---------- weather ----------
+// Spring and autumn get showers that water the field; summer is sunny, winter frosty. Fixed by farm time, so it is the same on every replay.
+const hash = (n) => { let x = Math.imul(n ^ 0x5bd1e995, 0x2c1b3c6d); x ^= x >>> 15; x = Math.imul(x, 0x297a2d39); return ((x ^ (x >>> 13)) >>> 0) / 4294967296; };
+export function weather(s) {
+  const si = seasonIdx(s);
+  if (si === 1) return 'sun';
+  if (si === 3) return 'snow';
+  const slot = Math.floor(s.t / D.RAIN_SLOT), into = s.t - slot * D.RAIN_SLOT;
+  return hash(slot) < D.RAIN_CHANCE && into < D.RAIN_LEN ? 'rain' : 'clear';
+}
 export function tick(s, dt) {
   const before = seasonIdx(s);
   s.t += dt;
+  if (weather(s) === 'rain') for (let r = 0; r < s.rows; r++) for (let c = 0; c < s.cols; c++) {
+    const t = s.tiles[r * D.MAX_COLS + c]; if (t.c && t.p < 1 && t.w < s.t + 20) t.w = s.t + 20;   // the rain keeps planted soil wet
+  }
   // crops grow (the moist/dry boundary is split exactly)
   for (let r = 0; r < s.rows; r++) for (let c = 0; c < s.cols; c++) {
     const t = s.tiles[r * D.MAX_COLS + c];
@@ -561,6 +575,7 @@ export function tick(s, dt) {
 export function catchUp(s, seconds) {
   const cap = offlineCap(s), secs = Math.max(0, Math.min(seconds, cap));
   awayNow = true;
+  for (const v of s.visitors) v.away = true;   // whoever is already at the gate waits longer too
   const b = { visitors: s.stats.visitors, missed: s.stats.missed, gifts: s.stats.gifts, coins: s.coins, harvested: s.stats.harvested, products: animalStore(s), level: s.level, t: s.t };
   const evSave = s.ev; s.ev = [];
   let left = secs;

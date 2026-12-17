@@ -30,5 +30,17 @@ for (let trial = 0; trial < 300; trial++) {
     if (k === 20) for (const d of D.DECOR) S.buyDecor(s, d.id);
   }
 }
-console.log(bad.length ? 'FAIL' : 'PASS', JSON.stringify({ fairsChecked: fairs, dishOrdersChecked: dishOrders, visitorsChecked: visitors, bad: bad.slice(0, 5) }));
+// visitors only ask for crops in season, or ones the barn already holds enough of
+let cropWishes = 0;
+for (let trial = 0; trial < 60; trial++) {
+  const s = S.newState(5000 + trial); s.coins = 1e7; S.addXp(s, 300 + trial * 900);
+  if (trial % 2) for (const c of S.unlockedCrops(s)) s.inv[c.id] = trial % 4 === 1 ? 5 : 1;
+  for (let step = 0; step < 3000; step++) {
+    const n = s.visitors.length; s.visitTimer = Math.min(s.visitTimer, 1); S.tick(s, 1);
+    if (s.visitors.length > n) { const v = s.visitors[s.visitors.length - 1], c = S.CROP[v.want];
+      if (c) { cropWishes++; if (S.offSeason(s, c) && (s.inv[c.id] || 0) < v.q) bad.push(`visitor wants off-season ${c.id} x${v.q} with ${s.inv[c.id] || 0} in the barn`); } }
+    if (s.visitors.length >= S.visitCap(s)) s.visitors.length = 0;
+  }
+}
+console.log(bad.length ? 'FAIL' : 'PASS', JSON.stringify({ fairsChecked: fairs, dishOrdersChecked: dishOrders, visitorsChecked: visitors, cropWishes, bad: bad.slice(0, 5) }));
 process.exit(bad.length ? 1 : 0);

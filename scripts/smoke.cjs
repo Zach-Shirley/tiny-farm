@@ -64,7 +64,18 @@ const srv = http.createServer((q, r) => {
         const { s, S } = window.__farm; const sum = S.catchUp(s, 3 * 3600);
         return { items: r.length, overlap, outside, decSize: Math.round(r[0].width), away: { came: sum.visitorsCame, waiting: sum.visitorsWaiting, missed: sum.visitorsMissed, gifts: sum.gifts } };
       });
-      res[name] = { yard, gate, fair, st1, coinsAfterSell, pauseFroze: pausedT === stillT, savedCoins: before, reloadedCoins: after, scrollW: sw, errs };
+      // weather: find a spring shower, then winter, and look at each
+      const wx = {};
+      for (const [want, shot] of [['rain', 'rain'], ['snow', 'snow'], ['sun', 'sun']]) {
+        wx[want] = await p.evaluate((want) => { const { s, S, D } = window.__farm; const base = Math.ceil(s.t / (4 * D.SEASON_LEN)) * 4 * D.SEASON_LEN;
+          for (let t = base; t < base + 4 * D.SEASON_LEN; t += 5) { s.t = t; if (S.weather(s) === want) { const i = s.tiles.findIndex((x, k) => x.c && x.p < 1 && S.unlocked(s, k)); if (i >= 0) s.tiles[i].w = 0; S.tick(s, 1); return { t, wet: i < 0 || S.isMoist(s, s.tiles[i]) }; } }
+          return null; }, want);
+        await p.waitForTimeout(500);
+        wx[want].overlay = await p.evaluate(() => document.getElementById('weather').className);
+        await p.screenshot({ path: `${OUT}/${name}-5-${shot}.png` });
+      }
+      const stages = await p.evaluate(() => [...document.querySelectorAll('.tile.sway')].length + ' swaying, ' + document.querySelectorAll('.tile svg.pl').length + ' plants');
+      res[name] = { wx, stages, yard, gate, fair, st1, coinsAfterSell, pauseFroze: pausedT === stillT, savedCoins: before, reloadedCoins: after, scrollW: sw, errs };
       await ctx.close();
     }
   } catch (e) { res.error = e.stack; }

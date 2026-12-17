@@ -12,7 +12,7 @@ const s = S.newState(+(process.env.SEED || 12345));
 const log = [];
 const mark = (what) => log.push([s.t, what]);
 const seen = new Set();
-let lastLevel = 1, expired = 0;
+let lastLevel = 1, expired = 0; const missedBy = {};
 
 const GLASS = !process.env.NOGLASS;
 const DECOR = !process.env.NODECOR;    // NODECOR=1: ignore decor and visitors (the v1.4 bot)
@@ -86,7 +86,7 @@ function visit() {
   if (S.kitchenOpen(s) && !process.env.NOCOOK) {
     const margin = (r) => (S.sellPrice(s, r.id) - Object.entries(r.items).reduce((a, [it, n]) => a + n * S.sellPrice(s, it), 0)) / r.time;
     const recs = S.unlockedRecipes(s).filter(r => Object.keys(r.items).every(it => S.CROP[it] || s.animals[Object.values(S.ANIMAL).find(a => a.product === it)?.id]?.n));
-    const ordered = (r) => s.orders.some(o => o.items[r.id] > (s.inv[r.id] || 0)) || S.fairNeed(s, r.id) > 0 ? 1 : 0;
+    const ordered = (r) => s.orders.some(o => o.items[r.id] > (s.inv[r.id] || 0)) || S.fairNeed(s, r.id) > 0 || (DECOR && S.visitorWant(s, r.id) > (s.inv[r.id] || 0)) ? 1 : 0;
     recs.sort((a, b) => ordered(b) - ordered(a) || margin(b) - margin(a));
     for (let k = 0; k < S.stoveCount(s); k++) if (!s.kitchen.slots[k]?.r) for (const r of recs) if (S.cook(s, k, r.id)) break;
     if (recs[0]) for (const [it, n] of Object.entries(recs[0].items)) cookKeep[it] = n * 2 * S.stoveCount(s);
@@ -153,6 +153,7 @@ while (s.t < end) {
     if (e.type === 'project') mark('PROJECT ' + e.name);
     if (e.type === 'ach') mark('ach ' + e.name);
     if (e.type === 'orderLeft') expired++;
+    if (e.type === 'visitorLeft') { const k = !e.want ? 'tip' : S.CROP[e.want] ? 'crop' : S.RECIPE[e.want] ? 'dish' : 'animal'; missedBy[k] = (missedBy[k] || 0) + 1; }
     if (e.type === 'ribbon' && e.tier === 3) mark('fair gold');
     if (e.type === 'visitor' && e.first) mark('postcard ' + e.town);
     if (e.type === 'visitor' && (s.cards[e.town] || 0) === D.FRIEND_CARDS) mark('friend ' + e.town);
@@ -166,7 +167,7 @@ while (s.t < end) {
 const hm = (t) => `${Math.floor(t / 3600)}h${String(Math.floor(t % 3600 / 60)).padStart(2, '0')}`;
 console.log(`cooked=${s.stats.cooked} profile=${profile}  played ${hours}h  level=${s.level} coins=${S.fmt(s.coins)} earned=${S.fmt(s.stats.earned)} orders=${s.stats.orders} hearts=${s.hearts} ach=${Object.keys(s.ach).length}/${D.ACHIEVEMENTS.length}`);
 for (const [t, w] of log) if (!w.startsWith('ach') || process.argv.includes('--ach')) console.log(hm(t).padEnd(6), w);
-console.log('friend towns:', S.friendTowns(s).length, 'gift coins/season:', S.fmt(S.giftValue(s) * S.friendTowns(s).length), 'gifts:', s.stats.gifts, 'missed visitors:', s.stats.missed);
+console.log('friend towns:', S.friendTowns(s).length, 'gift coins/season:', S.fmt(S.giftValue(s) * S.friendTowns(s).length), 'gifts:', s.stats.gifts, 'missed visitors:', s.stats.missed, JSON.stringify(missedBy));
 console.log('decor:', D.DECOR.filter(d => s.decor[d.id]).length + '/' + D.DECOR.length, 'charm:', S.charm(s), 'visitors served:', s.stats.visitors, 'postcards:', Object.keys(s.cards).length + '/' + D.TOWNS.length);
 console.log('ribbons:', s.ribbons, 'golds:', s.stats.golds, 'orders expired:', expired);
 console.log('projects:', D.PROJECTS.map(p => `${p.id}:${s.proj[p.id].done ? 'done' : Math.round(100 * s.proj[p.id].coins / p.coins) + '%c'}`).join(' '));

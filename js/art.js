@@ -36,6 +36,8 @@ function seedMound() {
 export function crop(id, stage, i = 0) {
   const c = CROP[id]; if (!c) return '';
   if (stage === 0) return seedMound();
+  // 4: almost ripe: the ripe plant a little smaller, fruit still green-tinged
+  if (stage === 4) return `<g transform="translate(50 78) scale(.86) translate(-50 -78)" filter="url(#unripe)">${crop(id, 3, i)}</g>`;
   if (stage === 1) return sprout(c.leaf, 1);
   const g = stage === 2;
   switch (c.shape) {

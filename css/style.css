@@ -76,7 +76,7 @@ main { flex: 1; position: relative; min-height: 0; }
 .tile svg { width: 100%; height: 100%; display: block; filter: url(#wob); overflow: visible; }
 .tile .pb { position: absolute; left: 18%; right: 18%; bottom: 6%; height: 5px; border-radius: 3px; background: rgba(90,59,40,.35); overflow: hidden; }
 .tile .pb i { display: block; height: 100%; background: #fff6c8; width: 0; }
-.tile.ripe svg { animation: bob 1.6s ease-in-out infinite; }
+.tile.ripe svg.pl { animation: bob 1.6s ease-in-out infinite; }
 .tile.ripe::after { content: "✦"; position: absolute; top: -2px; right: 4px; color: #fff3a0; font-size: 16px; text-shadow: 0 0 3px #b08a2a; animation: twinkle 1.2s infinite; pointer-events: none; }
 .tile.dry .drop { display: block; }
 .tile .drop { display: none; position: absolute; top: 2px; left: 4px; font-size: 12px; opacity: .85; pointer-events: none; }
@@ -210,3 +210,17 @@ main, .hud, .tabs { position: relative; z-index: 2; }
 .pc.far { opacity: .5; }
 .pc.friend { border-color: #e8606a; background: rgba(232,96,106,.14); }
 .pc small.muted { font-size: 10px; }
+/* growth: plants sway a little while growing (their own layer, so the rough-edge filter isn't redrawn) */
+.tile .sv { position: relative; display: block; width: 100%; height: 100%; }
+.tile .sv svg.pl { position: absolute; inset: 0; transform-origin: 50% 78%; }
+.tile.sway .sv svg.pl { animation: sway 3.2s ease-in-out infinite; animation-delay: var(--sd, 0s); }
+@keyframes sway { 0%, 100% { transform: rotate(-2.5deg); } 50% { transform: rotate(2.5deg); } }
+/* weather */
+.weather { position: absolute; inset: 0; pointer-events: none; z-index: 3; border-radius: 16px; transition: opacity 1.2s; opacity: 0; }
+.weather.rain { opacity: 1; background: repeating-linear-gradient(105deg, transparent 0 14px, rgba(150,200,255,.45) 14px 15.5px, transparent 15.5px 34px); background-size: 120px 120px; animation: rain .5s linear infinite; }
+.weather.sun { opacity: 1; background: radial-gradient(circle at 88% 6%, rgba(255,230,140,.38), rgba(255,230,140,0) 55%); animation: sunGlow 5s ease-in-out infinite; }
+.weather.snow { opacity: 1; background: linear-gradient(rgba(235,245,255,.14), rgba(235,245,255,.05)); }
+.field.frost .tile:not(.gh) .sv::after { content: ""; position: absolute; left: 10%; right: 10%; top: 8%; height: 15%; border-radius: 40% 40% 50% 50%; background: rgba(250,252,255,.55); pointer-events: none; }
+@keyframes rain { to { background-position: -30px 120px; } }
+@keyframes sunGlow { 50% { opacity: .65; } }
+@media (prefers-reduced-motion: reduce) { .tile.sway .sv svg.pl, .weather.rain, .weather.sun { animation: none; } }

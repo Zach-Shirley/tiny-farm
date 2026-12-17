@@ -157,7 +157,8 @@ function layoutField() {
 }
 addEventListener('resize', () => { layoutKey = ''; if (started) layoutField(); });
 
-const stageOf = (t) => !t.c ? -1 : t.p >= 1 ? 3 : t.p < 0.12 ? 0 : t.p < 0.5 ? 1 : 2;
+// growth stages: seed, sprout, growing, almost ripe (4), ripe (3)
+const stageOf = (t) => !t.c ? -1 : t.p >= 1 ? 3 : t.p < 0.12 ? 0 : t.p < 0.45 ? 1 : t.p < 0.8 ? 2 : 4;
 function renderField() {
   for (let i = 0; i < tileEls.length; i++) {
     const el = tileEls[i]; if (!el) continue;
@@ -165,8 +166,11 @@ function renderField() {
     const key = `${t.c}|${stg}|${moist}`;
     if (tileKeys[i] !== key) {
       tileKeys[i] = key;
-      el.querySelector('.sv').innerHTML = A.svg(A.soil(moist, i) + (t.c ? A.crop(t.c, stg, i) : ''));
+      // soil and plant are separate pictures so the plant can sway without redrawing the rough-edge filter
+      el.querySelector('.sv').innerHTML = A.svg(A.soil(moist, i)) + (t.c ? A.svg(A.crop(t.c, stg, i), 'pl') : '');
       el.classList.toggle('ripe', stg === 3);
+      el.classList.toggle('sway', stg === 1 || stg === 2 || stg === 4);
+      el.style.setProperty('--sd', (-((i * 0.37) % 3)).toFixed(2) + 's');
       el.classList.toggle('dry', !!t.c && stg < 3 && !moist);
       el.setAttribute('aria-label', t.c ? `${S.CROP[t.c].name}${stg === 3 ? ', ready' : ''}` : 'Empty soil');
     }
@@ -174,6 +178,17 @@ function renderField() {
     if (t.c && t.p < 1) { pb.style.display = ''; pb.firstChild.style.width = (t.p * 100).toFixed(1) + '%'; } else pb.style.display = 'none';
   }
   renderRowTags();
+  renderWeather();
+}
+// weather over the field: showers in spring and autumn (they water the soil), sun in summer, frost in winter
+let lastWeather = '';
+function renderWeather() {
+  const w = S.weather(s); if (w === lastWeather) return;
+  if (w === 'rain' && lastWeather) toast(`🌧 A ${D.SEASONS[S.seasonIdx(s)].name.toLowerCase()} shower is watering the field.`, 2600);
+  lastWeather = w;
+  $('weather').className = 'weather ' + w;
+  $('field').classList.toggle('frost', w === 'snow');
+  $('seasonIco').dataset.w = w;
 }
 let rowTagKey = '';
 function renderRowTags() {
@@ -310,7 +325,7 @@ function renderHud() {
   $('xpBar').style.width = Math.min(100, (s.xp / S.xpNeed(s)) * 100) + '%';
   $('hearts').textContent = fmt(s.hearts);
   const si = S.seasonIdx(s), se = D.SEASONS[si];
-  $('seasonIco').textContent = se.icon; $('seasonName').textContent = `${se.name} · Y${S.year(s)}`;
+  $('seasonIco').textContent = S.weather(s) === 'rain' ? '🌧' : se.icon; $('seasonName').textContent = `${se.name} · Y${S.year(s)}`;
   $('seasonLeft').textContent = fmtTime(S.seasonLeft(s)) + (innerWidth > 440 ? ' left' : '');
   $('seasonChip').title = `${se.name}, year ${S.year(s)}: ${fmtTime(S.seasonLeft(s))} left`;
   if (si !== lastSeason) { lastSeason = si; document.body.className = 'season-' + se.id; makeParticles(si); }

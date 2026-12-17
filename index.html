@@ -13,6 +13,7 @@
 <body class="season-spring">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
+    <filter id="unripe"><feColorMatrix type="matrix" values="0.5 0.3 0 0 0  0.15 0.75 0.1 0 0.03  0.1 0.25 0.45 0 0  0 0 0 1 0"/></filter>
     <filter id="wob" x="-5%" y="-5%" width="110%" height="110%">
       <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" result="n"/>
       <feDisplacementMap in="SourceGraphic" in2="n" scale="3.2" xChannelSelector="R" yChannelSelector="G"/>
@@ -40,6 +41,7 @@
       <div class="seedStrip" id="seedStrip" role="listbox" aria-label="Seeds"></div>
       <button class="yard" id="yard" hidden aria-label="Farm yard: decor and visitors at the gate"></button>
       <div class="fieldArea" id="fieldArea">
+        <div class="weather" id="weather" aria-hidden="true"></div>
         <div class="fieldWrap">
           <div class="field" id="field"></div>
           <button class="expand col" id="buyCol"></button>

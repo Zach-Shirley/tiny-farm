@@ -198,5 +198,7 @@ export const VISITOR_NAMES = ['Ada', 'Bo', 'Cass', 'Dot', 'Eli', 'Flo', 'Gus', '
 export const ORDER_LIFE = 40 * 60;            // an unfilled order leaves after this many farm seconds
 export const RIBBON_BONUS = 0.02, RIBBON_CAP = 50;   // each fair ribbon: +2% sell prices, up to 50 ribbons
 
+export const RAIN_SLOT = 240, RAIN_CHANCE = 0.45, RAIN_LEN = 60;   // spring/autumn: a 60s shower in about 45% of 4-minute slots
+
 export const MAX_LEVEL = 30;
 export const XP_NEED = (lvl) => Math.round(18 * Math.pow(lvl, 1.85) + 8 * Math.pow(1.22, lvl));
