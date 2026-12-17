@@ -90,6 +90,7 @@ export const UPGRADES = [
   { id: 'coop',       name: 'Bigger Homes',     desc: 'Every animal home holds 2 more animals.',    base: 600,  grow: 2.6, max: 6,  lvl: 5 },
   { id: 'feedbin',    name: 'Feed Bin',         desc: 'Holds 40 more feed per level (starts at 40).', base: 150, grow: 2,  max: 10, lvl: 4 },
   { id: 'stove',      name: 'Kitchen Stove',    desc: 'One more dish cooking at once (starts with 1).', base: 2500, grow: 4, max: 3, lvl: 8 },
+  { id: 'greenhouse', name: 'Greenhouse',       desc: 'Glass over one more row, from the top. Crops under glass grow as if in season all year.', base: 40000, grow: 9, max: 2, lvl: 10 },
   { id: 'seedbag',    name: 'Seed Club',        desc: 'Seeds cost 6% less per level.',               base: 500,  grow: 2.4, max: 8,  lvl: 6 },
 ];
 
@@ -146,6 +147,7 @@ export const ACHIEVEMENTS = [
   { id: 'ribbon1',      name: 'Blue Ribbon',       desc: 'Win a ribbon at the County Fair.' },
   { id: 'gold',         name: 'Best in Show',      desc: 'Win gold at a County Fair.' },
   { id: 'ribbon24',     name: 'Ribbon Wall',       desc: 'Win 24 fair ribbons.' },
+  { id: 'glass',        name: 'Under Glass',       desc: 'Build a greenhouse.' },
   { id: 'winterCrop',   name: 'Frost Grower',      desc: 'Harvest a thriving crop in winter.' },
 ];
 

@@ -176,3 +176,8 @@ main, .hud, .tabs { position: relative; z-index: 2; }
 .recipe { display: flex; align-items: center; gap: 6px; text-align: left; font-weight: 400; }
 .recipe .need { font-size: 12px; margin-right: 4px; }
 .recipe .need .ic { width: 18px; height: 18px; }
+/* greenhouse rows: a pane of glass over the patch */
+.tile.gh::before { content: ""; position: absolute; inset: -2px; border: 2.5px solid #7d9aa6; border-radius: 10px 10px 6px 6px;
+  background: linear-gradient(135deg, rgba(220,240,255,.38) 0 30%, rgba(255,255,255,.55) 32% 38%, rgba(200,230,250,.25) 40% 100%);
+  pointer-events: none; z-index: 1; }
+.tile.gh .pb { z-index: 2; }

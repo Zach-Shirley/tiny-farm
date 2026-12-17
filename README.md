@@ -12,8 +12,9 @@ Plant, water and harvest crops on a small plot that grows. Crops grow in real ti
 - 5 animals that eat feed. The Old Mill turns wheat and corn into feed.
 - A kitchen with 8 recipes (bread to truffle pie) that cook in real time, offline too, and repeat while ingredients last. Up to 4 stoves.
 - A village board of orders (unfilled ones leave after 40 minutes so the board never stalls), and 6 village projects that make up the long arc.
-- After the Harvest Festival, a County Fair every season: enter its showcase item for bronze, silver and gold ribbons, each worth +2% on every sale.
-- 31 achievements, offline progress (2 hours at first, up to 12), autosave.
+- Greenhouses (up to 2 rows from the top): crops under glass grow as if in season all year.
+- After the Harvest Festival, a County Fair every season: enter its showcase item (always something your farm can produce) for bronze, silver and gold ribbons, each worth +2% on every sale.
+- 32 achievements, offline progress (2 hours at first, up to 12), autosave.
 
 ## Tech
 
@@ -29,6 +30,7 @@ No build step and no dependencies: plain ES modules served as static files.
 
 - `node scripts/sim-player.mjs <mixed|active|casual> [hours]` plays the real rules with a simulated player and prints when milestones land.
 - `node scripts/save-compat.mjs` loads a real v1 save (`scripts/fixtures/v1-save.json`) with the current rules and plays on.
+- `node scripts/fair-check.mjs` checks that every fair showcase and dish order is producible, across 300 random farms.
 - `node scripts/smoke.cjs <folder with node_modules/playwright>` plays the page in headless, muted Chromium at 375x812 touch and at desktop size.
 
 All rights reserved; source is public to read.

@@ -88,9 +88,12 @@ export const year = (s) => Math.floor(s.t / (D.SEASON_LEN * 4)) + 1;
 export const seasonLeft = (s) => D.SEASON_LEN - (s.t % D.SEASON_LEN);
 export const thrives = (s, crop) => crop.seasons.includes(seasonIdx(s));
 export const offSeason = (s, crop) => crop.seasons.length > 0 && !crop.seasons.includes(seasonIdx(s));
-export function growMult(s, crop) {
+export const greenRows = (s) => s.upg.greenhouse || 0;
+export const underGlass = (s, i) => tileRow(i) < greenRows(s);
+// glass = true: the crop is in a greenhouse row and always grows as if in season
+export function growMult(s, crop, glass = false) {
   let m = 1 + 0.1 * s.upg.fertilizer;
-  if (thrives(s, crop)) m *= D.THRIVE_GROW; else if (offSeason(s, crop)) m *= D.OFF_GROW;
+  if (glass || thrives(s, crop)) m *= D.THRIVE_GROW; else if (offSeason(s, crop)) m *= D.OFF_GROW;
   return m;
 }
 export const moistDur = (s) => (D.BASE_MOIST + 60 * s.upg.sprinkler) * (s.proj.well.done ? 2 : 1);
@@ -122,7 +125,7 @@ export const unlockedCrops = (s) => D.CROPS.filter(c => c.lvl <= s.level);
 export const xpNeed = (s) => D.XP_NEED(s.level);
 export function timeLeft(s, i) {
   const t = s.tiles[i]; if (!t.c || t.p >= 1) return 0;
-  const c = CROP[t.c], g = growMult(s, c);
+  const c = CROP[t.c], g = growMult(s, c, underGlass(s, i));
   const rem = (1 - t.p) * c.grow;            // base-seconds of growth left
   const moistLeft = Math.max(0, t.w - s.t);
   const fastPart = Math.min(rem / (g * D.WATER_MULT), moistLeft);
@@ -348,12 +351,18 @@ function ensureFair(s) {
   const si = n % 4, plots = s.rows * s.cols;
   const pool = [];
   for (const c of unlockedCrops(s)) if (c.seasons.includes(si) && c.grow >= 120) pool.push({ id: c.id, q: Math.max(6, Math.round(plots * D.SEASON_LEN / (c.grow / growMult(s, c) / D.WATER_MULT) * 0.035)) });
-  for (const r of unlockedRecipes(s)) pool.push({ id: r.id, q: Math.max(2, Math.round(stoveCount(s) * D.SEASON_LEN / r.time * 0.2)) });
+  for (const r of unlockedRecipes(s)) if (canProduce(s, r)) pool.push({ id: r.id, q: Math.max(2, Math.round(stoveCount(s) * D.SEASON_LEN / r.time * 0.2)) });
+  if (!pool.length) for (const c of unlockedCrops(s)) pool.push({ id: c.id, q: 6 });
   const pick = pool[Math.floor(rand(s) * pool.length)];
   s.fair = { n, item: pick.id, tiers: [pick.q, pick.q * 2, pick.q * 3], given: 0, got: 0 };
   emit(s, { type: 'fair', item: pick.id });
 }
 export const fairNeed = (s, id) => s.fair && s.fair.item === id && s.fair.got < 3 ? s.fair.tiers[2] - s.fair.given : 0;
+// a dish counts as producible when every ingredient is an unlocked crop or comes from an animal you own
+const PRODUCER = Object.fromEntries(D.ANIMALS.map(a => [a.product, a.id]));
+export function canProduce(s, r) {
+  return Object.keys(r.items).every(it => CROP[it] ? CROP[it].lvl <= s.level : PRODUCER[it] ? s.animals[PRODUCER[it]].n > 0 : false);
+}
 export function fairReward(s, tier) { const f = s.fair; return Math.round(f.tiers[tier] * sellPrice(s, f.item) * (1 + tier)); }
 export function deliverFair(s) {
   const f = s.fair; if (!fairOpen(s) || !f || f.got >= 3) return 0;
@@ -375,7 +384,7 @@ function makeOrder(s) {
   const pool = [];
   for (const c of unlockedCrops(s)) pool.push({ id: c.id, w: thrives(s, c) ? 3 : offSeason(s, c) ? 0.6 : 1.4, per: c.grow, sell: c.sell, xp: c.xp });
   for (const a of D.ANIMALS) if (s.animals[a.id].n > 0) pool.push({ id: a.product, w: 1.6, per: a.every / s.animals[a.id].n, sell: D.PRODUCTS[a.product].sell, xp: D.PRODUCTS[a.product].xp });
-  for (const r of unlockedRecipes(s)) if (kitchenOpen(s)) pool.push({ id: r.id, w: 0.7, per: r.time * 2, sell: D.PRODUCTS[r.id].sell, xp: D.PRODUCTS[r.id].xp, dish: true });
+  for (const r of unlockedRecipes(s)) if (kitchenOpen(s) && canProduce(s, r)) pool.push({ id: r.id, w: 0.7, per: r.time * 2, sell: D.PRODUCTS[r.id].sell, xp: D.PRODUCTS[r.id].xp, dish: true });
   const kinds = 1 + (rand(s) < 0.55 ? 1 : 0) + (s.level >= 6 && rand(s) < 0.4 ? 1 : 0);
   const items = {}; let value = 0, xp = 0;
   const big = s.proj.bridge.done ? 1.3 : 1;
@@ -430,7 +439,7 @@ export function tick(s, dt) {
   for (let r = 0; r < s.rows; r++) for (let c = 0; c < s.cols; c++) {
     const t = s.tiles[r * D.MAX_COLS + c];
     if (!t.c || t.p >= 1) continue;
-    const cr = CROP[t.c], g = growMult(s, cr) / cr.grow;
+    const cr = CROP[t.c], g = growMult(s, cr, r < greenRows(s)) / cr.grow;
     const start = s.t - dt, wet = Math.max(0, Math.min(dt, t.w - start));
     t.p = Math.min(1, t.p + g * (wet * D.WATER_MULT + (dt - wet)));
   }
@@ -504,6 +513,7 @@ const ACH_TEST = {
   lvl10: s => s.level >= 10, lvl20: s => s.level >= 20, offline1h: s => s.stats.bestAway >= 3600,
   winterCrop: s => s.stats.winterThrive > 0,
   ribbon1: s => s.ribbons >= 1, gold: s => s.stats.golds >= 1, ribbon24: s => s.ribbons >= 24,
+  glass: s => greenRows(s) > 0,
   chef1: s => s.stats.cooked >= 1, chef100: s => s.stats.cooked >= 100,
 };
 export function checkAch(s) {

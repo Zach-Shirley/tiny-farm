@@ -100,7 +100,7 @@ function festivalModal() {
 const field = $('field');
 let tileEls = [], tileKeys = [], layoutKey = '';
 function layoutField() {
-  const key = s.rows + 'x' + s.cols + ':' + innerWidth + 'x' + innerHeight;
+  const key = s.rows + 'x' + s.cols + 'g' + S.greenRows(s) + ':' + innerWidth + 'x' + innerHeight;
   if (key === layoutKey) return; layoutKey = key;
   const area = $('fieldArea');
   const canCol = s.cols < D.MAX_COLS, canRow = s.rows < D.MAX_ROWS;
@@ -112,7 +112,7 @@ function layoutField() {
   let h = '';
   for (let r = 0; r < s.rows; r++) {
     h += `<div class="rowTag" data-row="${r}"></div>`;
-    for (let c = 0; c < s.cols; c++) { const i = r * D.MAX_COLS + c; h += `<button class="tile" data-i="${i}" aria-label="Patch ${r + 1}-${c + 1}"><span class="drop">💧</span><span class="sv"></span><span class="pb"><i></i></span></button>`; }
+    for (let c = 0; c < s.cols; c++) { const i = r * D.MAX_COLS + c; h += `<button class="tile${r < S.greenRows(s) ? ' gh' : ''}" data-i="${i}" aria-label="Patch ${r + 1}-${c + 1}"><span class="drop">💧</span><span class="sv"></span><span class="pb"><i></i></span></button>`; }
   }
   field.innerHTML = h;
   tileEls = []; tileKeys = [];
@@ -173,7 +173,7 @@ field.addEventListener('pointerdown', (e) => {
   const i = tileAt(e); if (i == null) return;
   e.preventDefault();
   const kind = S.tapAction(s, i);
-  if (!kind) { const t = s.tiles[i]; if (t.c) flashHint(`${S.CROP[t.c].name}: ready in ${fmtTime(S.timeLeft(s, i))}${S.isMoist(s, t) ? ' (watered)' : ''}`); return; }
+  if (!kind) { const t = s.tiles[i]; if (t.c) flashHint(`${S.CROP[t.c].name}: ready in ${fmtTime(S.timeLeft(s, i))}${S.isMoist(s, t) ? ' (watered)' : ''}${S.underGlass(s, i) ? ' · under glass' : ''}`); return; }
   try { field.setPointerCapture(e.pointerId); } catch {}
   paint = { kind, done: new Set([i]) };
   act(i, kind, e); afterAction();
@@ -472,7 +472,7 @@ document.querySelector('main').addEventListener('click', (e) => {
     case 'col': ok = S.buyCol(s); layoutKey = ''; break;
     case 'hire': ok = S.hireHelper(s, +arg, bestHelperSeed()); rowTagKey = ''; break;
     case 'train': ok = S.trainHelper(s, +arg); break;
-    case 'upg': ok = S.buyUpgrade(s, arg); break;
+    case 'upg': ok = S.buyUpgrade(s, arg); layoutKey = ''; break;
     case 'sellAll': { const v = S.sellAll(s, true); ok = v > 0; if (ok) floater('+' + fmt(v), e.clientX, e.clientY); break; }
     case 'sellEvery': { const v = S.sellAll(s, false); ok = v > 0; if (ok) floater('+' + fmt(v), e.clientX, e.clientY); break; }
     case 'sell1': { const v = S.sell(s, arg, 1); ok = v > 0; if (ok) floater('+' + fmt(v), e.clientX, e.clientY); break; }
