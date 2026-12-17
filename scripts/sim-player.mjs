@@ -8,7 +8,7 @@ const profile = process.argv[2] || 'active';
 const hours = +(process.argv[3] || 5);
 const P = { active: { every: 3, taps: 6 }, casual: { every: 20, taps: 20 }, idle: { every: 600, taps: 40 }, mixed: { every: 5, taps: 8 } }[profile];
 
-const s = S.newState(12345);
+const s = S.newState(+(process.env.SEED || 12345));
 const log = [];
 const mark = (what) => log.push([s.t, what]);
 const seen = new Set();
@@ -48,15 +48,15 @@ function projKeep(id) {
 function purchases() {
   const out = [];
   const add = (cost, fn, name) => out.push({ cost, fn, name });
-  if (s.rows < D.MAX_ROWS && s.level >= D.ROW_LVL[s.rows]) add(D.ROW_COST[s.rows], () => S.buyRow(s), 'row');
-  if (s.cols < D.MAX_COLS && s.level >= D.COL_LVL[s.cols]) add(D.COL_COST[s.cols], () => S.buyCol(s), 'col');
+  if (s.rows < D.MAX_ROWS && s.level >= D.ROW_LVL[s.rows]) add(D.ROW_COST[s.rows] * 0.4, () => S.buyRow(s), 'row');
+  if (s.cols < D.MAX_COLS && s.level >= D.COL_LVL[s.cols]) add(D.COL_COST[s.cols] * 0.4, () => S.buyCol(s), 'col');
   if (s.level >= D.HELPER_UNLOCK_LVL) {
     const r = s.helpers.findIndex((h, i) => !h && i < s.rows);
-    if (r >= 0) add(D.HELPER_COST(S.helperCount(s)), () => S.hireHelper(s, r, bestCrop().id), 'helper');
+    if (r >= 0) add(D.HELPER_COST(S.helperCount(s)) * 0.5, () => S.hireHelper(s, r, bestCrop().id), 'helper');
     s.helpers.forEach((h, i) => { if (h && h.lvl < D.HELPER_MAX) add(D.HELPER_LVL_COST(h.lvl) * 1.5, () => S.trainHelper(s, i), 'train'); });
   }
   for (const u of D.UPGRADES) if (s.upg[u.id] < u.max && s.level >= u.lvl) add(S.upgCost(s, u.id) * (u.id === 'farmhouse' && profile !== 'idle' ? 3 : 1), () => S.buyUpgrade(s, u.id), u.id);
-  for (const a of D.ANIMALS) if (s.level >= a.lvl && s.animals[a.id].n < S.homeCap(s, a.id)) add(S.animalCost(s, a.id) * 1.2, () => S.buyAnimal(s, a.id), a.id);
+  for (const a of D.ANIMALS) if (s.level >= a.lvl && s.animals[a.id].n < S.homeCap(s, a.id)) add(S.animalCost(s, a.id) * (projKeep(a.product) > 0 ? 0.3 : 1.2), () => S.buyAnimal(s, a.id), a.id);
   return out.sort((a, b) => a.cost - b.cost);
 }
 
@@ -93,8 +93,7 @@ function visit() {
   // shop
   for (let n = 0; n < 4; n++) {
     const list = purchases(); if (!list.length) break;
-    if (list[0].cost > s.coins) break;
-    list[0].fn();
+    if (!list[0].fn()) break;
   }
   // projects: put spare coins in once nothing cheap is left to buy
   for (const p of D.PROJECTS) {
@@ -111,10 +110,12 @@ function visit() {
   s.helpers.forEach((h, i) => { if (!h) return; h.seed = wants.length ? wants.shift() : best; });
 }
 
+const hmx = (t) => `${Math.floor(t / 3600)}h${String(Math.floor(t % 3600 / 60)).padStart(2, "0")}`;
 const end = hours * 3600;
 let nextVisit = 0;
 while (s.t < end) {
   if (s.t >= nextVisit) { visit(); nextVisit = s.t + (profile === 'mixed' && s.t > 1200 ? 900 : P.every); }
+  if (process.env.TRACE && s.t % 1800 === 0) console.log(hmx(s.t), "L" + s.level, JSON.stringify(s.proj[process.env.TRACE]), "hearts", s.hearts, "pigs", s.animals.pig.n, "bees", s.animals.bee.n, "helpers", s.helpers.map(h => h ? h.seed.slice(0,4) : "-").join(","));
   S.tick(s, 1);
   S.checkAch(s);
   for (const e of s.ev) {

@@ -77,7 +77,7 @@ export const COL_COST = [0, 0, 0, 260, 2600, 26000];                         // 
 export const COL_LVL  = [1, 1, 1, 3, 6, 11];
 
 export const HELPER_NAMES = ['Pip', 'Mabel', 'Otis', 'Juniper', 'Rowan', 'Hazel', 'Fern', 'Bram'];
-export const HELPER_COST = (n) => Math.round(250 * Math.pow(3.1, n));       // n = helpers already hired
+export const HELPER_COST = (n) => Math.round(250 * Math.pow(2.6, n));       // n = helpers already hired
 export const HELPER_LVL_COST = (lvl) => Math.round(200 * Math.pow(2.5, lvl)); // cost to go from lvl to lvl+1
 export const HELPER_MAX = 8;
 export const HELPER_INTERVAL = (lvl) => Math.max(0.75, 6 * Math.pow(0.75, lvl - 1));  // seconds per action
@@ -89,8 +89,8 @@ export const PROJECTS = [
   { id: 'mill',     name: 'Raise the Old Mill',   lvl: 7,  coins: 3500,   hearts: 10,  items: { wheat: 30, egg: 15, potato: 15 },           reward: 'The mill turns wheat and corn into animal feed.' },
   { id: 'well',     name: 'Dig the Village Well', lvl: 9,  coins: 15000,  hearts: 18,  items: { corn: 25, milk: 10, kale: 15 },             reward: 'Every watering lasts twice as long.' },
   { id: 'stall',    name: 'Build a Market Stall', lvl: 12, coins: 60000,  hearts: 28,  items: { pumpkin: 20, sunflower: 20, milk: 20 },      reward: 'Everything sells for 15% more, and a 5th order slot.' },
-  { id: 'school',   name: 'Repaint the Schoolhouse', lvl: 14, coins: 220000, hearts: 40, items: { wool: 20, blueberry: 25, honey: 10 },   reward: 'Helpers work 25% faster.' },
-  { id: 'festival', name: 'Host the Harvest Festival', lvl: 18, coins: 1000000, hearts: 60, items: { moonbean: 12, saffron: 20, truffle: 10, melon: 30, honey: 20 }, reward: 'The village crowns you Festival Champion.' },
+  { id: 'school',   name: 'Repaint the Schoolhouse', lvl: 14, coins: 140000, hearts: 40, items: { wool: 20, blueberry: 25, honey: 10 },   reward: 'Helpers work 25% faster.' },
+  { id: 'festival', name: 'Host the Harvest Festival', lvl: 18, coins: 600000, hearts: 60, items: { moonbean: 10, saffron: 16, truffle: 8, melon: 24, honey: 16 }, reward: 'The village crowns you Festival Champion.' },
 ];
 
 export const ACHIEVEMENTS = [
