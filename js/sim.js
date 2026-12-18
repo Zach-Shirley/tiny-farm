@@ -133,6 +133,7 @@ export const feedCap = (s) => 40 + 40 * s.upg.feedbin;
 export const upgCost = (s, id) => Math.round(UPG[id].base * Math.pow(UPG[id].grow, s.upg[id]));
 export const helperCount = (s) => s.helpers.filter(Boolean).length;
 export const helperInterval = (s, h) => D.HELPER_INTERVAL(h.lvl) / (s.proj.school.done ? 1.25 : 1);
+export const animalInSeason = (s, a) => !a.seasons || a.seasons.includes(seasonIdx(s));
 export const animalCount = (s) => D.ANIMALS.reduce((a, x) => a + s.animals[x.id].n, 0);
 export const unlockedCrops = (s) => D.CROPS.filter(c => c.lvl <= s.level);
 export const xpNeed = (s) => D.XP_NEED(s.level);
@@ -380,7 +381,7 @@ export const fairNeed = (s, id) => s.fair && s.fair.item === id && s.fair.got < 
 // a dish counts as producible when every ingredient is an unlocked crop or comes from an animal you own
 const PRODUCER = Object.fromEntries(D.ANIMALS.map(a => [a.product, a.id]));
 export function canProduce(s, r) {
-  return Object.keys(r.items).every(it => CROP[it] ? CROP[it].lvl <= s.level : PRODUCER[it] ? s.animals[PRODUCER[it]].n > 0 : TREE[it] ? grownTrees(s, it) > 0 : false);
+  return Object.keys(r.items).every(it => CROP[it] ? CROP[it].lvl <= s.level : PRODUCER[it] ? s.animals[PRODUCER[it]].n > 0 && (animalInSeason(s, ANIMAL[PRODUCER[it]]) || (s.inv[it] || 0) >= r.items[it]) : TREE[it] ? grownTrees(s, it) > 0 : false);
 }
 export function fairReward(s, tier) { const f = s.fair; return Math.round(f.tiers[tier] * sellPrice(s, f.item) * (1 + tier)); }
 export function deliverFair(s) {
@@ -512,7 +513,7 @@ function makeVisitor(s) {
     if (stock >= hi) w *= 2.5; else if (eff > 300) w *= 0.4; else if (eff <= 120) w *= 1.5;
     pool.push({ id: c.id, w, q: [3, hi] });
   }
-  for (const a of D.ANIMALS) if (s.animals[a.id].n > 0) pool.push({ id: a.product, w: 1.2, q: [2, 4] });
+  for (const a of D.ANIMALS) if (s.animals[a.id].n > 0 && (animalInSeason(s, a) || (s.inv[a.product] || 0) >= 4)) pool.push({ id: a.product, w: 1.2, q: [2, 4] });
   for (const T of D.TREES) if (grownTrees(s, T.id) && (treeInSeason(s, T.id) || (s.inv[T.id] || 0) >= 3)) pool.push({ id: T.id, w: 1, q: [3, treeInSeason(s, T.id) ? 6 : Math.max(3, Math.min(6, s.inv[T.id]))] });
   for (const rc of unlockedRecipes(s)) if (kitchenOpen(s) && canProduce(s, rc)) pool.push({ id: rc.id, w: 0.8, q: [1, 2] });
   if (rand(s) < 0.3 || !pool.length) {   // a sightseer: just wants to look around, and tips (also when nothing fits right now)
@@ -565,7 +566,7 @@ const VILLAGERS = ['Granny Wren', 'Baker Tom', 'Little Ivy', 'Mayor Pell', 'Doc 
 function makeOrder(s) {
   const pool = [];
   for (const c of unlockedCrops(s)) pool.push({ id: c.id, w: thrives(s, c) ? 3 : offSeason(s, c) ? 0.6 : 1.4, per: c.grow, sell: c.sell, xp: c.xp });
-  for (const a of D.ANIMALS) if (s.animals[a.id].n > 0) pool.push({ id: a.product, w: 1.6, per: a.every / s.animals[a.id].n, sell: D.PRODUCTS[a.product].sell, xp: D.PRODUCTS[a.product].xp });
+  for (const a of D.ANIMALS) if (s.animals[a.id].n > 0 && (animalInSeason(s, a) || (s.inv[a.product] || 0) >= 4)) pool.push({ id: a.product, w: 1.6, per: a.every / s.animals[a.id].n, sell: D.PRODUCTS[a.product].sell, xp: D.PRODUCTS[a.product].xp });
   for (const T of D.TREES) { const n = grownTrees(s, T.id); if (n && treeInSeason(s, T.id)) pool.push({ id: T.id, w: 1.2, per: T.every / T.yield / n, sell: D.PRODUCTS[T.id].sell, xp: D.PRODUCTS[T.id].xp }); }
   for (const r of unlockedRecipes(s)) if (kitchenOpen(s) && canProduce(s, r)) pool.push({ id: r.id, w: 0.7, per: r.time * 2, sell: D.PRODUCTS[r.id].sell, xp: D.PRODUCTS[r.id].xp, dish: true });
   const kinds = 1 + (rand(s) < 0.55 ? 1 : 0) + (s.level >= 6 && rand(s) < 0.4 ? 1 : 0);
@@ -651,7 +652,8 @@ export function tick(s, dt) {
   // mill keeps the feed bin topped up
   if (s.millAuto && s.proj.mill.done && s.feed < feedCap(s) * 0.3) {
     for (const id of Object.keys(D.FEED_FROM)) {
-      const spare = (s.inv[id] || 0) - reservedFor(s, id) - projectReserve(s, id);
+      const stoves = s.kitchen.slots.reduce((a, sl) => a + (sl.r && sl.rep ? RECIPE[sl.r].items[id] || 0 : 0), 0);   // one batch for each repeating stove
+      const spare = (s.inv[id] || 0) - reservedFor(s, id) - projectReserve(s, id) - stoves;
       if (spare > 0) mill(s, id, spare);
     }
   }
@@ -661,6 +663,7 @@ export function tick(s, dt) {
   // animals
   for (const a of D.ANIMALS) {
     const st = s.animals[a.id]; if (!st.n) continue;
+    if (!animalInSeason(s, a)) continue;     // ducks rest through winter
     st.timer += dt;
     while (st.timer >= a.every) {
       const room = st.n * D.STORE_PER_ANIMAL - st.store;
@@ -711,6 +714,7 @@ const ACH_TEST = {
   helper1: s => helperCount(s) >= 1, helperAll: s => helperCount(s) >= D.MAX_ROWS,
   chicken: s => s.animals.chicken.n > 0, cow: s => s.animals.cow.n > 0, animals10: s => animalCount(s) >= 10,
   allAnimals: s => D.ANIMALS.every(a => s.animals[a.id].n > 0),
+  duck: s => s.animals.duck.n > 0, goat: s => s.animals.goat.n > 0, alpaca: s => s.animals.alpaca.n > 0, animals25: s => animalCount(s) >= 25,
   order1: s => s.stats.orders >= 1, order25: s => s.stats.orders >= 25, order100: s => s.stats.orders >= 100,
   allLand: s => s.rows >= D.MAX_ROWS && s.cols >= D.MAX_COLS,
   project1: s => D.PROJECTS.some(p => s.proj[p.id].done), festival: s => s.proj.festival.done,

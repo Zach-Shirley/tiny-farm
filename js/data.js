@@ -42,9 +42,12 @@ export const CROPS = [
 // Animals: product every `every` seconds per animal, uses `feed` from the feed bin.
 export const ANIMALS = [
   { id: 'chicken', name: 'Chicken', home: 'Coop',      product: 'egg',     every: 60,  feed: 1, cost: 120,   costGrow: 1.35, lvl: 4,  baseCap: 3 },
+  { id: 'duck',    name: 'Duck',    home: 'Duck House', product: 'duckegg', every: 120, feed: 1, cost: 600,   costGrow: 1.3, lvl: 6,  baseCap: 3, seasons: [0, 1, 2] },
   { id: 'cow',     name: 'Cow',     home: 'Barn',      product: 'milk',    every: 180, feed: 2, cost: 900,   costGrow: 1.4,  lvl: 7,  baseCap: 2 },
+  { id: 'goat',    name: 'Goat',    home: 'Goat Shed', product: 'goatmilk', every: 240, feed: 2, cost: 2200, costGrow: 1.33,  lvl: 9,  baseCap: 2 },
   { id: 'sheep',   name: 'Sheep',   home: 'Pasture',   product: 'wool',    every: 300, feed: 2, cost: 3500,  costGrow: 1.4,  lvl: 11, baseCap: 2 },
   { id: 'bee',     name: 'Beehive', home: 'Apiary',    product: 'honey',   every: 400, feed: 0, cost: 8000,  costGrow: 1.45, lvl: 13, baseCap: 2 },
+  { id: 'alpaca',  name: 'Alpaca',  home: 'Paddock',   product: 'fleece',  every: 720, feed: 3, cost: 14000, costGrow: 1.38, lvl: 15, baseCap: 2 },
   { id: 'pig',     name: 'Pig',     home: 'Pigpen',    product: 'truffle', every: 600, feed: 3, cost: 22000, costGrow: 1.5,  lvl: 17, baseCap: 2 },
 ];
 export const PRODUCTS = {
@@ -53,6 +56,12 @@ export const PRODUCTS = {
   wool:    { name: 'Wool',    sell: 170,  xp: 5 },
   honey:   { name: 'Honey',   sell: 280,  xp: 6 },
   truffle: { name: 'Truffle', sell: 950,  xp: 14 },
+  duckegg: { name: 'Duck Egg',  sell: 48,   xp: 2 },
+  goatmilk:{ name: 'Goat Milk', sell: 160,  xp: 4 },
+  fleece:  { name: 'Alpaca Fleece', sell: 1100, xp: 13 },
+  custard: { name: 'Custard',     sell: 380,  xp: 8 },
+  goatcheese: { name: 'Goat Cheese', sell: 720, xp: 11 },
+  scarf:   { name: 'Alpaca Scarf', sell: 2300, xp: 26 },
   // kitchen dishes
   bread:   { name: 'Bread',        sell: 75,   xp: 3 },
   jam:     { name: 'Jam',          sell: 400,  xp: 8 },
@@ -100,6 +109,9 @@ export const RECIPES = [
   { id: 'cobbler', lvl: 17, time: 480, items: { peach: 2, honey: 1, wheat: 2 } },
   { id: 'stew',    lvl: 8,  time: 150, items: { perch: 3, potato: 2 } },
   { id: 'fishpie', lvl: 11, time: 300, items: { trout: 2, potato: 2, milk: 1 } },
+  { id: 'custard', lvl: 10, time: 240, items: { duckegg: 3, milk: 1 } },
+  { id: 'goatcheese', lvl: 11, time: 300, items: { goatmilk: 3 } },
+  { id: 'scarf',   lvl: 18, time: 420, items: { fleece: 1, wool: 2 } },
   { id: 'grilled', lvl: 16, time: 300, items: { salmon: 1, garlic: 2 } },
 ];
 export const STORE_PER_ANIMAL = 6;   // products an animal can hold before it stops producing
@@ -192,6 +204,10 @@ export const ACHIEVEMENTS = [
   { id: 'cow',          name: 'Moo',               desc: 'Buy a cow.' },
   { id: 'animals10',    name: 'Menagerie',         desc: 'Own 10 animals.' },
   { id: 'allAnimals',   name: 'Old MacFarm',       desc: 'Own one of every animal.' },
+  { id: 'duck',         name: 'Quack',             desc: 'Buy a duck.' },
+  { id: 'goat',         name: 'Kid Gloves',        desc: 'Buy a goat.' },
+  { id: 'alpaca',       name: 'Fluffy Neighbour',  desc: 'Buy an alpaca.' },
+  { id: 'animals25',    name: 'Full Barnyard',     desc: 'Own 25 animals.' },
   { id: 'order1',       name: 'Good Neighbour',    desc: 'Fill a village order.' },
   { id: 'order25',      name: 'Village Favourite', desc: 'Fill 25 village orders.' },
   { id: 'order100',     name: 'Pillar of the Town', desc: 'Fill 100 village orders.' },

@@ -17,6 +17,7 @@ let lastLevel = 1, expired = 0; const missedBy = {};
 const GLASS = !process.env.NOGLASS;
 const POND = !process.env.NOPOND;     // NOPOND=1: no crab pots (the v1.9 bot)
 const ROD = +(process.env.ROD || 0);   // ROD=n: also fish with the rod for n seconds out of every minute of active play (85% reeled in)
+const PAYBACK_H = +(process.env.PAYBACK_H || Infinity);   // PAYBACK_H=n: buy an animal only if its goods repay its price within n hours (default: buy greedily)
 const ORCH = !process.env.NOORCH;     // NOORCH=1: ignore the orchard (the v1.8 bot)
 const DECOR = !process.env.NODECOR;    // NODECOR=1: ignore decor and visitors (the v1.4 bot)
 const DECOR_W = +(process.env.DECOR_W || 2);   // how much dearer decor looks than its price when choosing what to buy   // NOGLASS=1 reproduces the v1.3 bot, which ignored greenhouses
@@ -64,7 +65,7 @@ function purchases() {
     s.helpers.forEach((h, i) => { if (h && h.lvl < D.HELPER_MAX) add(D.HELPER_LVL_COST(h.lvl) * 1.5, () => S.trainHelper(s, i), 'train'); });
   }
   for (const u of D.UPGRADES) if (s.upg[u.id] < u.max && s.level >= u.lvl) add(S.upgCost(s, u.id) * (u.id === 'farmhouse' && profile !== 'idle' ? 3 : u.id === 'greenhouse' && process.env.GLASSFIRST ? 0.25 : 1), () => S.buyUpgrade(s, u.id), u.id);
-  for (const a of D.ANIMALS) if (s.level >= a.lvl && s.animals[a.id].n < S.homeCap(s, a.id)) add(S.animalCost(s, a.id) * (projKeep(a.product) > 0 ? 0.3 : 1.2), () => S.buyAnimal(s, a.id), a.id);
+  for (const a of D.ANIMALS) if (!(process.env.NOBARN && ['duck', 'goat', 'alpaca'].includes(a.id)) && s.level >= a.lvl && S.animalCost(s, a.id) < 3600 * PAYBACK_H * (S.sellPrice(s, a.product) - a.feed * D.FEED_PRICE) / a.every && s.animals[a.id].n < S.homeCap(s, a.id)) add(S.animalCost(s, a.id) * (projKeep(a.product) > 0 ? 0.3 : 1.2), () => S.buyAnimal(s, a.id), a.id);
   if (DECOR) for (const d of D.DECOR) if (!s.decor[d.id] && s.level >= d.lvl) add(d.cost * DECOR_W, () => S.buyDecor(s, d.id), 'decor');
   if (POND && S.pondOpen(s) && s.pond.pots < D.POTS && s.level >= D.POT_LVL[s.pond.pots]) add(D.POT_COST[s.pond.pots], () => S.buyPot(s), 'pot');
   if (ORCH && S.orchardOpen(s)) {

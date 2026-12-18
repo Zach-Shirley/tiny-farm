@@ -12,14 +12,14 @@ Plant, water and harvest crops on a small plot that grows. Crops grow in real ti
 - Weather: spring and autumn showers water the field; sunny summers, frosty winters. Crops show five growth stages, and growing plants sway.
 - Wet soil grows crops twice as fast. Drag across the field to plant, water or harvest many patches at once.
 - 8 helpers (one per row) who pick, replant and water, and sell their picks if you let them.
-- 5 animals that eat feed. The Old Mill turns wheat and corn into feed.
+- 8 animals, most of which eat feed: chickens, ducks (they rest in winter), cows, goats, sheep, beehives, alpacas and pigs. Duck eggs, goat milk and alpaca fleece go into custard, goat cheese and alpaca scarves. The Old Mill turns wheat and corn into feed, keeping a batch back for any stove set to repeat.
 - A kitchen with 8 recipes (bread to truffle pie) that cook in real time, offline too, and repeat while ingredients last. Up to 4 stoves.
 - A village board of orders (unfilled ones leave after 40 minutes so the board never stalls), and 6 village projects that make up the long arc.
 - Greenhouses (up to 2 rows from the top): crops under glass grow as if in season all year.
 - After the Harvest Festival, a County Fair every season: enter its showcase item (always something your farm can produce) for bronze, silver and gold ribbons, each worth +2% on every sale.
 - 12 decorations for the farm yard (scarecrow to hot-air balloon). Decor adds charm: +0.1% on every sale per charm point, and visitors come sooner.
 - Visitors at the farm gate (from level 3): some want a few goods (only crops in season, or ones already in your barn) and pay well, some just look around and tip. Each one you look after sends a postcard from their town; 12 towns, and the further ones only come once the farm is charming enough. Visitors wait three times as long while you're away, and the welcome-back note says who came and who left. Eight postcards from one town make it a friend town, which sends a gift every season (offline too).
-- 49 achievements, offline progress (2 hours at first, up to 12), autosave.
+- 53 achievements, offline progress (2 hours at first, up to 12), autosave.
 
 ## Tech
 

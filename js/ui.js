@@ -415,6 +415,7 @@ if (S.animalCount(s) > 0) {
     h += `<div class="card ${lock ? 'locked' : ''}"><div class="rowC"><span class="art">${A.svg(A.ANIMAL_ART[a.id])}</span><div class="grow1">
       <b>${a.name}${st.n !== 1 && a.id !== 'sheep' ? 's' : ''}</b> <small>${lock ? `unlocks at level ${a.lvl}` : `${st.n} / ${cap} in the ${a.home}`}</small><br>
       <small>Each makes ${ic(a.product)} ${D.PRODUCTS[a.product].name} every ${fmtTime(a.every)}${a.feed ? `, eats ${a.feed} feed` : ', needs no feed'} · sells ${coinsTxt(S.sellPrice(s, a.product))}</small>
+      ${a.seasons ? `<br><small>${S.animalInSeason(s, a) ? `Lays in ${a.seasons.map(i => D.SEASONS[i].name).join(', ')}` : `<b>Resting until spring</b>: ducks don't lay in winter`}</small>` : ''}
       ${st.n ? `<div class="tbar"><i style="width:${Math.min(100, (st.timer / a.every) * 100)}%"></i></div>` : ''}</div></div>
       <div class="rowC" style="margin-top:8px;gap:6px;flex-wrap:wrap">${lock ? '' : btn(st.n >= cap ? `${a.home} full` : `Buy · ${coinsTxt(cost)}`, 'buyAnimal', { arg: a.id, disabled: st.n >= cap || s.coins < cost, cls: 'small' })}
       ${st.n ? btn(`Collect ${ic(a.product)} ${st.store}${st.store >= st.n * D.STORE_PER_ANIMAL ? ' (full)' : ''}`, 'collect', { arg: a.id, disabled: !st.store, cls: 'small green' }) : ''}</div></div>`;
@@ -641,7 +642,7 @@ function shopHtml() {
 function kitchenHtml() {
   if (!S.kitchenOpen(s)) return `<div class="card muted">The kitchen opens at level ${D.KITCHEN_LVL}: cook crops and animal goods into dishes worth more.</div>`;
   let h = '';
-  const recs = S.unlockedRecipes(s), next = D.RECIPES.find(r => r.lvl > s.level);
+  const recs = S.unlockedRecipes(s).slice().sort((a, b) => a.lvl - b.lvl), next = D.RECIPES.filter(r => r.lvl > s.level).sort((a, b) => a.lvl - b.lvl)[0];
   const ing = (r) => Object.entries(r.items).map(([id, n]) => { const sp = S.spare(s, id), held = sp < n && (s.inv[id] || 0) >= n; return `<span class="need ${sp >= n ? 'ok' : 'no'}" ${held ? 'title="held for an order or project"' : ''}>${ic(id)}${n}${held ? ' <small>held</small>' : ''}</span>`; }).join('');
   let firstIdle = -1, idle = 0;
   for (let k = 0; k < S.stoveCount(s); k++) {
