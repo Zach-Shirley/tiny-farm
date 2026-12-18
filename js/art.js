@@ -120,6 +120,14 @@ const PRODUCT_ART = {
   cake: `<rect x="20" y="44" width="60" height="34" rx="6" ${st('#f2d29a')}/><path d="M20 54 Q30 62 40 54 Q50 62 60 54 Q70 62 80 54" ${st('#f2b134', 2.5)}/><path d="M50 44 L50 30" stroke="${INK}" stroke-width="3"/><path d="M50 30 q-4 -6 0 -10 q4 4 0 10" ${st('#ffcf4a', 2)}/>`,
   sorbet: `<path d="M30 54 L70 54 L60 84 L40 84Z" ${st('#f2efe6')}/><circle cx="40" cy="48" r="12" ${st('#9ed27a')}/><circle cx="60" cy="48" r="12" ${st('#f08a8a')}/><circle cx="50" cy="36" r="12" ${st('#b9e08a')}/>`,
   pie: `<ellipse cx="50" cy="62" rx="34" ry="16" ${st('#d99a52')}/><ellipse cx="50" cy="56" rx="30" ry="12" ${st('#e8b46a', 2.5)}/><path d="M32 56 l36 0 M38 50 l24 12 M38 62 l24 -12" stroke="#b07a3c" stroke-width="2.5"/><circle cx="50" cy="56" r="4" fill="#5b4334"/>`,
+  apple: `<circle cx="50" cy="56" r="24" ${st('#e0473f')}/><path d="M50 34 q2 -10 8 -12" stroke="${INK}" stroke-width="3" fill="none"/><path d="M52 30 q12 -8 18 2 q-10 6 -18 -2Z" ${st('#6fa84a', 2.5)}/><path d="M38 48 q4 -6 10 -6" stroke="#ffb0a8" stroke-width="3" fill="none"/>`,
+  cherry: `<path d="M38 60 Q44 30 60 22 Q62 36 64 58" stroke="#4e7a34" stroke-width="3" fill="none"/><circle cx="36" cy="66" r="14" ${st('#b3203a')}/><circle cx="64" cy="64" r="14" ${st('#c42a44')}/><path d="M60 22 q12 -4 16 6 q-10 4 -16 -6Z" ${st('#6fa84a', 2.5)}/>`,
+  pear: `<path d="M50 28 Q40 30 42 46 Q26 58 32 74 Q40 86 50 86 Q60 86 68 74 Q74 58 58 46 Q60 30 50 28Z" ${st('#c8d24a')}/><path d="M50 28 q0 -8 4 -12" stroke="${INK}" stroke-width="3" fill="none"/><path d="M40 62 q2 -6 6 -8" stroke="#eef08a" stroke-width="3" fill="none"/>`,
+  peach: `<circle cx="50" cy="56" r="25" ${st('#f4a261')}/><path d="M50 32 Q42 56 50 80" stroke="#d97a3a" stroke-width="2.5" fill="none"/><path d="M52 32 q10 -10 20 -4 q-8 8 -20 4Z" ${st('#6fa84a', 2.5)}/><circle cx="62" cy="50" r="7" fill="#f7c08a"/>`,
+  plum: `<ellipse cx="50" cy="58" rx="22" ry="25" ${st('#6b3fa0')}/><path d="M50 33 q-6 20 0 48" stroke="#4e2c78" stroke-width="2.5" fill="none"/><path d="M50 33 q2 -8 6 -10" stroke="${INK}" stroke-width="3" fill="none"/><path d="M40 46 q3 -5 8 -6" stroke="#b39ad8" stroke-width="3" fill="none"/>`,
+  cider: `<path d="M34 30 L66 30 L62 84 L38 84Z" ${st('#f2efe6')}/><path d="M36 44 L64 44 L61 82 L39 82Z" ${st('#e0a040', 2.5)}/><circle cx="46" cy="58" r="2" fill="#fff3c4"/><circle cx="54" cy="68" r="2" fill="#fff3c4"/><circle cx="68" cy="34" r="9" ${st('#e0473f', 2.5)}/>`,
+  tart: `<path d="M16 58 L84 58 L78 76 L22 76Z" ${st('#d99a52')}/><ellipse cx="50" cy="58" rx="34" ry="9" ${st('#b3203a', 2.5)}/>${[[36, 55], [50, 53], [64, 56], [43, 61], [58, 61]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4.5" ${st('#d43a52', 1.5)}/>`).join('')}`,
+  cobbler: `<path d="M18 52 L82 52 L76 80 L24 80Z" ${st('#c98a4a')}/><path d="M18 52 Q26 40 36 50 Q44 38 54 50 Q62 38 72 50 Q78 42 82 52" ${st('#f2d29a', 2.5)}/><circle cx="34" cy="62" r="5" ${st('#f4a261', 2)}/><circle cx="52" cy="66" r="5" ${st('#f4a261', 2)}/><circle cx="66" cy="60" r="5" ${st('#f4a261', 2)}/>`,
   coin: `<circle cx="50" cy="50" r="30" ${st('#f4c542')}/><circle cx="50" cy="50" r="20" fill="none" stroke="#c99a1e" stroke-width="3"/><path d="M50 38 L50 62" stroke="#c99a1e" stroke-width="5"/>`,
   heart: `<path d="M50 80 Q18 58 22 38 Q28 20 50 34 Q72 20 78 38 Q82 58 50 80Z" ${st('#e8606a')}/><path d="M32 38 q4 -8 10 -6" stroke="#ffd0d4" stroke-width="3" fill="none"/>`,
   feed: `<path d="M30 34 L70 34 L76 84 L24 84Z" ${st('#d9b77a')}/><path d="M30 34 Q50 24 70 34" ${st('#c79c56')}/><text x="50" y="68" font-size="18" text-anchor="middle" fill="${INK}" font-family="inherit">FEED</text>`,
@@ -167,4 +175,17 @@ export function visitorArt(name = '') {
   const hats = ['#5b8fd6', '#e8b04a', '#7a5ca8', '#4fa36b', '#d97a3a', '#3f8a8a', '#c95a5a'], coats = ['#e8a0b4', '#8fbf6a', '#9fb7e0', '#e0c070', '#b9a0d8'];
   const skin = ['#f2c9a0', '#d9a878', '#a8764e', '#f5d5b8'][h % 4];
   return `<path d="M28 88 Q30 60 50 60 Q70 60 72 88Z" ${st(coats[h % 5])}/><circle cx="50" cy="42" r="15" ${st(skin)}/><path d="M30 36 Q50 20 70 36 L74 38 L26 38Z" ${st(hats[(h >> 3) % 7])}/><circle cx="44" cy="44" r="2" fill="${INK}"/><circle cx="56" cy="44" r="2" fill="${INK}"/><path d="M45 50 q5 4 10 0" stroke="${INK}" stroke-width="2" fill="none"/><rect x="66" y="70" width="16" height="14" rx="3" ${st('#9b6c45', 2.5)}/><path d="M70 70 q4 -6 8 0" stroke="${INK}" stroke-width="2.5" fill="none"/>`;
+}
+
+// Fruit trees for the orchard. stage: 0 sapling, 1 young, 2 grown. fruit: how many fruits to hang (0-9). bare: winter.
+export function treeArt(k, fruitCol, stage, fruit = 0, bare = false) {
+  if (stage === 0) return `<path d="M50 88 L50 56" stroke="#8a5a3a" stroke-width="5"/><path d="M50 64 q-12 -6 -14 -16 q12 2 14 16Z" ${st('#6fa84a', 2.5)}/><path d="M50 58 q12 -8 14 -18 q-12 2 -14 18Z" ${st('#7cb85a', 2.5)}/><ellipse cx="50" cy="90" rx="16" ry="4" fill="#9b6c45" opacity=".6"/>`;
+  const r = stage === 1 ? 22 : 32, cy = stage === 1 ? 46 : 40;
+  const leaf = bare ? 'none' : k === 'cherry' || k === 'peach' ? '#6fae4e' : '#5c9c3e';
+  let h = `<ellipse cx="50" cy="92" rx="26" ry="5" fill="#9b6c45" opacity=".5"/><path d="M46 92 L47 ${cy + 8} M54 92 L53 ${cy + 8}" stroke="${INK}" stroke-width="3"/><path d="M47 92 L47 ${cy + 8} L53 ${cy + 8} L53 92Z" fill="#8a5a3a"/>`;
+  if (bare) h += `<path d="M50 ${cy + 10} L34 ${cy - 8} M50 ${cy + 6} L66 ${cy - 10} M50 ${cy + 4} L50 ${cy - 18} M38 ${cy - 2} L28 ${cy - 6}" stroke="#8a5a3a" stroke-width="4" stroke-linecap="round"/>`;
+  else h += `<g ${st(leaf)}><circle cx="${50 - r * 0.55}" cy="${cy + 4}" r="${r * 0.62}"/><circle cx="${50 + r * 0.55}" cy="${cy + 4}" r="${r * 0.62}"/><circle cx="50" cy="${cy - r * 0.35}" r="${r * 0.7}"/></g><circle cx="50" cy="${cy}" r="${r * 0.55}" fill="${leaf}"/>`;
+  const spots = [[34, -4], [62, -8], [48, 8], [40, 14], [60, 10], [50, -16], [28, 8], [70, 4], [44, -12]];
+  for (let n = 0; n < Math.min(fruit, 9); n++) { const [x, dy] = spots[n]; h += `<circle cx="${x}" cy="${cy + dy}" r="5.5" ${st(fruitCol, 2)}/>`; }
+  return h;
 }

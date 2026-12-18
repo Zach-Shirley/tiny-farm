@@ -50,6 +50,7 @@ function showAway(sum) {
   if (sum.harvested) parts.push(`Your helpers picked <b>${fmt(sum.harvested)}</b> crops.`);
   if (sum.coins > 0) parts.push(`You earned <b>${fmt(sum.coins)}</b> coins.`);
   if (sum.products) parts.push(`Your animals made <b>${fmt(sum.products)}</b> goods, waiting to be collected.`);
+  if (sum.fruit > 0) parts.push(`<b>${fmt(sum.fruit)}</b> fruit ripened in the orchard, ready to pick.`);
   if (sum.visitorsCame || sum.visitorsMissed) {
     let v = `${sum.visitorsCame} visitor${sum.visitorsCame === 1 ? '' : 's'} came by.`;
     if (sum.visitorsWaiting) v += ` <b>${sum.visitorsWaiting}</b> ${sum.visitorsWaiting === 1 ? 'is' : 'are'} still waiting at the gate.`;
@@ -67,9 +68,12 @@ function showAway(sum) {
 function toast(html, ms = 3200) {
   const el = document.createElement('div'); el.className = 'toast'; el.innerHTML = html;
   const box = $('toasts'); box.appendChild(el);
-  while (box.children.length > 2) box.firstChild.remove();
+  while (box.children.length > (innerWidth < 600 ? 1 : 2)) box.firstChild.remove();
   setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 400); }, ms);
 }
+// "someone left" notes: at most one every 30 seconds, so a busy late game doesn't spam them
+let lastQuiet = 0;
+function quietToast(html, ms) { const now = performance.now(); if (now - lastQuiet < 30000) return; lastQuiet = now; toast(html, ms); }
 function floater(text, x, y) {
   const el = document.createElement('div'); el.className = 'floater'; el.textContent = text;
   el.style.left = (x - 10) + 'px'; el.style.top = (y - 20) + 'px';
@@ -107,18 +111,21 @@ function handleEvents() {
       if (e.level === 2) un.push('the village board');
       if (e.level === D.HELPER_UNLOCK_LVL) un.push('helpers (Shop)');
       if (e.level === D.KITCHEN_LVL) un.push('the kitchen (Barn)');
+      if (e.level === D.ORCHARD_LVL) un.push('the orchard (Animals tab)');
+      un.push(...D.TREES.filter(x => x.lvl === e.level && x.lvl > D.ORCHARD_LVL).map(x => x.name + ' trees'));
       un.push(...D.RECIPES.filter(r => r.lvl === e.level && r.lvl > D.KITCHEN_LVL).map(r => D.PRODUCTS[r.id].name + ' recipe'));
       toast(`<b>Level ${e.level}!</b>${un.length ? '<br>Unlocked: ' + un.join(', ') : ''}`, 4500);
     } else if (e.type === 'ach') { sfx.ach(); toast(`🏅 <b>${e.name}</b> <small>${D.ACHIEVEMENTS.find(a => a.id === e.id).desc}</small>`, 2600); }
     else if (e.type === 'order') { sfx.coin(); toast(`${e.who} says thank you! +${fmt(e.coins)} coins, +${e.hearts} ♥`); }
     else if (e.type === 'project') { sfx.level(); toast(`🎉 <b>${e.name}</b> is finished!<br>${e.reward}`, 6000); if (e.id === 'festival') setTimeout(festivalModal, 800); }
-    else if (e.type === 'orderLeft') toast(`${e.who} found what they needed elsewhere. A new order is coming.`, 2600);
+    else if (e.type === 'orderLeft') quietToast(`${e.who} found what they needed elsewhere. A new order is coming.`, 2600);
     else if (e.type === 'fair') toast(`🎀 <b>County Fair</b>: this season's showcase is ${nameOf(e.item)}. See the Village tab.`, 4500);
     else if (e.type === 'ribbon') { sfx.ach(); toast(`🎀 <b>${['Bronze', 'Silver', 'Gold'][e.tier - 1]} ribbon!</b> +${fmt(e.coins)} coins, and everything sells for a little more.`, 4000); }
     else if (e.type === 'visitorCame') { if (ui.tab !== 'village') toast(`🧳 ${e.name} from ${townName(e.town)} is at the gate.`, 2400); }
-    else if (e.type === 'visitorLeft') toast(`${e.name} from ${townName(e.town)} couldn't wait any longer and headed home.`, 2400);
+    else if (e.type === 'visitorLeft') quietToast(`${e.name} from ${townName(e.town)} couldn't wait any longer and headed home.`, 2400);
     else if (e.type === 'gifts') { sfx.coin(); toast(`💌 Gifts from ${e.n} friend town${e.n > 1 ? 's' : ''}: +${fmt(e.coins)} coins`, 3000); }
     else if (e.type === 'visitor') { sfx.coin(); toast(`${e.name} heads home happy. +${fmt(e.coins)} coins${e.first ? `<br>📮 <b>New postcard</b> from ${townName(e.town)}!` : ''}`, e.first ? 3800 : 2400); }
+    else if (e.type === 'treeGrown') { sfx.level(); toast(`🌳 Your <b>${S.TREE[e.k].name} tree</b> has grown up${S.treeInSeason(s, e.k) ? ' and will fruit soon' : `. It fruits in ${S.TREE[e.k].seasons.map(i => D.SEASONS[i].name).join(' and ')}`}.`, 3600); }
     else if (e.type === 'season') { const se = D.SEASONS[e.season]; toast(`${se.icon} <b>${se.name}</b> has come. ${thrivingList(e.season)}`, 4500); }
   }
   s.ev.length = 0;
@@ -393,8 +400,9 @@ if (S.animalCount(s) > 0) {
     ${s.proj.mill.done ? `${btn(`Mill wheat (${s.inv.wheat || 0}) → 3 each`, 'mill', { arg: 'wheat', disabled: !s.inv.wheat, cls: 'small' })}${btn(`Mill corn (${s.inv.corn || 0}) → 6 each`, 'mill', { arg: 'corn', disabled: !s.inv.corn, cls: 'small' })}
     <label style="font-size:13px"><input type="checkbox" data-act="millAuto" ${s.millAuto ? 'checked' : ''}> Mill spare grain automatically</label>` : '<small class="muted">Raise the Old Mill (Village) to make feed from wheat and corn.</small>'}</div></div>`;
   } else h += `<div class="card muted"><small>Animals make eggs, milk, wool and more while you're away. Most of them eat feed, which you buy here once you have some.</small></div>`;
-  const ready = D.ANIMALS.reduce((a, x) => a + s.animals[x.id].store, 0);
+  const ready = D.ANIMALS.reduce((a, x) => a + s.animals[x.id].store, 0) + S.fruitWaiting(s);
   if (ready) h += `<div style="text-align:center;margin-bottom:10px">${btn(`Collect everything (${ready})`, 'collectAll', { cls: 'primary' })}</div>`;
+  h += orchardHtml();
   for (const a of D.ANIMALS) {
     const st = s.animals[a.id], lock = s.level < a.lvl, cap = S.homeCap(s, a.id), cost = S.animalCost(s, a.id);
     if (lock && a.lvl > s.level + 4) continue;
@@ -409,6 +417,48 @@ if (S.animalCount(s) > 0) {
   return h;
 }
 
+// ---------- orchard ----------
+function treeStatus(tr) {
+  const T = S.TREE[tr.k];
+  if (!S.treeGrown(tr)) return `Growing up · ${fmtTime(T.grow - tr.age)} left`;
+  if (!S.treeInSeason(s, tr.k)) return `Resting until ${T.seasons.map(i => D.SEASONS[i].name).join(' or ')}`;
+  if (tr.store >= S.treeHold(tr.k)) return `Full! Pick it`;
+  return `${T.yield} more in ${fmtTime(T.every - tr.timer)}`;
+}
+function orchardHtml() {
+  if (!S.orchardOpen(s)) return s.level >= D.ORCHARD_LVL - 3 ? `<div class="card muted"><small>🌳 The orchard opens at level ${D.ORCHARD_LVL}: fruit trees you plant once that fruit every year.</small></div>` : '';
+  const o = s.orchard, winter = S.seasonIdx(s) === 3;
+  let h = `<div class="secTitle">Orchard <small>${S.grownTrees(s)} grown tree${S.grownTrees(s) === 1 ? '' : 's'} · plant once, fruits every year</small></div><div class="orch">`;
+  for (let i = 0; i < D.TREE_PLOTS; i++) {
+    const tr = o.trees[i];
+    if (i >= o.plots) {
+      if (i > o.plots) break;
+      const lock = s.level < D.PLOT_LVL[i];
+      h += `<div class="tree locked"><div class="tart">${A.svg(`<ellipse cx="50" cy="84" rx="30" ry="8" fill="#9b6c45" opacity=".35"/>`)}</div><small>${lock ? `New plot at level ${D.PLOT_LVL[i]}` : 'A new plot'}</small>${lock ? '' : btn(`Open · ${coinsTxt(D.PLOT_COST[i])}`, 'plot', { disabled: s.coins < D.PLOT_COST[i], cls: 'small' })}</div>`;
+      continue;
+    }
+    if (!tr) { h += `<div class="tree empty"><div class="tart">${A.svg(`<ellipse cx="50" cy="84" rx="30" ry="8" fill="#9b6c45" opacity=".6"/><path d="M50 80 l0 -14 M43 73 l14 0" stroke="#5a3b28" stroke-width="3" opacity=".5"/>`)}</div><small>Empty plot</small>${btn('Plant a tree', 'treeMenu', { arg: i, cls: 'small primary' })}</div>`; continue; }
+    const T = S.TREE[tr.k], grown = S.treeGrown(tr), stage = grown ? 2 : tr.age > T.grow / 2 ? 1 : 0;
+    const bare = grown && winter && !S.treeInSeason(s, tr.k);
+    h += `<div class="tree ${tr.store ? 'ripe' : ''}"><button class="xbtn" data-act="clearTree" data-arg="${i}" aria-label="Dig up tree" title="Dig up">✕</button><div class="tart">${A.svg(A.treeArt(tr.k, T.fruit, stage, tr.store, bare))}</div>
+      <b>${T.name}</b><small>${treeStatus(tr)}</small>
+      ${grown ? `<div class="tbar"><i style="width:${S.treeInSeason(s, tr.k) ? Math.min(100, (tr.timer / T.every) * 100) : 0}%"></i></div>` : `<div class="tbar"><i style="width:${(tr.age / T.grow) * 100}%;background:#7cb85a"></i></div>`}
+      ${btn(`Pick ${ic(tr.k)} ${tr.store}`, 'pick', { arg: i, disabled: !tr.store, cls: 'small green' })}</div>`;
+  }
+  h += `</div>`;
+  return h;
+}
+function treeMenu(i) {
+  const rows = D.TREES.map(T => {
+    const lock = s.level < T.lvl;
+    return `<div class="card ${lock ? 'locked' : ''}" style="margin:6px 0"><div class="rowC"><span class="art" style="width:44px;height:44px">${A.svg(A.treeArt(T.id, T.fruit, 2, 5))}</span><div class="grow1" style="text-align:left"><b>${T.name} tree</b> <small>${lock ? `level ${T.lvl}` : coinsTxt(T.cost)}</small><br>
+      <small>Grows up in ${fmtTime(T.grow)}, then ${T.yield} ${ic(T.id)} every ${fmtTime(T.every)} in ${T.seasons.map(x => D.SEASONS[x].name).join(' & ')} · sells ${coinsTxt(S.sellPrice(s, T.id))}</small></div>
+      ${lock ? '' : `<button class="btn small primary" data-plant="${T.id}" ${s.coins < T.cost ? 'disabled' : ''}>Plant</button>`}</div></div>`;
+  }).join('');
+  modal(`<h2>Plant a fruit tree</h2><p class="muted"><small>A tree holds up to ${D.TREE_HOLD} pickings, so it keeps fruit for you while you're away.</small></p><div class="treeMenu">${rows}</div>`, [{ label: 'Not now' }]);
+  $('modal').querySelectorAll('[data-plant]').forEach(b => b.addEventListener('click', () => { if (S.plantTree(s, i, b.dataset.plant)) { $('modal').hidden = true; leafBurst(); render(true); } }));
+}
+
 function fairHtml() {
   if (!S.fairOpen(s)) return '';
   const f = s.fair; if (!f) return '';
@@ -419,6 +469,7 @@ function fairHtml() {
     <b>${D.SEASONS[f.n % 4].name} showcase: ${nameOf(f.item)}</b><br><small>Ends with the season, in ${fmtTime(S.seasonLeft(s))}. You've entered ${f.given}.</small>
     <div class="tbar"><i style="width:${Math.min(100, (f.given / f.tiers[2]) * 100)}%;background:var(--gold)"></i></div></div></div>
     <div style="margin:6px 0">${f.tiers.map((t, k) => `<span class="need ${f.got > k ? 'ok' : ''}"><i style="display:inline-block;width:13px;height:13px;border-radius:50%;background:${cols[k]};border:2px solid var(--ink);margin-right:2px"></i>${names[k]} ${t}${f.got > k ? ' ✓' : ` · ${coinsTxt(S.fairReward(s, k))}`}</span>`).join('')}</div>
+    ${f.got < 3 && have <= 0 ? `<small class="muted">${(s.inv[f.item] || 0) > 0 ? `Your ${s.inv[f.item]} ${nameOf(f.item)} are held for village orders. Deliver or turn down that order to enter them.` : howToGet(f.item, f.tiers[f.got] - f.given)}</small><br>` : ''}
     ${f.got >= 3 ? '<small>Best in show this season! A new showcase comes with the next season.</small>' : btn(`Enter ${Math.min(have, f.tiers[2] - f.given)} ${nameOf(f.item)}`, 'fair', { disabled: have <= 0, cls: 'small primary' })}
     <br><small class="muted">Each ribbon adds ${D.RIBBON_BONUS * 100}% to every sale, up to ${D.RIBBON_CAP} ribbons. Helpers keep this season's fair crop.</small></div>`;
   return h;
@@ -452,6 +503,7 @@ function howToGet(id, n) {
   const c = S.CROP[id];
   if (c) return `Plant ${n} more ${c.name}: about ${fmtTime(c.grow / S.growMult(s, c) / D.WATER_MULT)} each if watered.`;
   if (S.RECIPE[id]) return `Cook it on a stove in the Barn kitchen.`;
+  if (S.TREE[id]) return S.treeInSeason(s, id) ? `Pick it in the Orchard (Animals tab).` : `${S.TREE[id].name} trees fruit in ${S.TREE[id].seasons.map(i => D.SEASONS[i].name).join(' and ')}.`;
   return `Collect it from your animals (Animals tab).`;
 }
 
@@ -536,19 +588,26 @@ function kitchenHtml() {
   if (!S.kitchenOpen(s)) return `<div class="card muted">The kitchen opens at level ${D.KITCHEN_LVL}: cook crops and animal goods into dishes worth more.</div>`;
   let h = '';
   const recs = S.unlockedRecipes(s), next = D.RECIPES.find(r => r.lvl > s.level);
-  const ing = (r) => Object.entries(r.items).map(([id, n]) => `<span class="need ${(s.inv[id] || 0) - S.reservedFor(s, id) >= n ? 'ok' : 'no'}">${ic(id)}${n}</span>`).join('');
+  const ing = (r) => Object.entries(r.items).map(([id, n]) => { const sp = S.spare(s, id), held = sp < n && (s.inv[id] || 0) >= n; return `<span class="need ${sp >= n ? 'ok' : 'no'}" ${held ? 'title="held for an order or project"' : ''}>${ic(id)}${n}${held ? ' <small>held</small>' : ''}</span>`; }).join('');
+  let firstIdle = -1, idle = 0;
   for (let k = 0; k < S.stoveCount(s); k++) {
     const sl = s.kitchen.slots[k] || { r: null };
-    if (sl.r) {
+    if (sl.r && sl.left <= 0) {
+      const r = S.RECIPE[sl.r];
+      h += `<div class="card rowC"><span class="art" style="width:52px;height:52px;opacity:.5">${A.svg(A.itemIcon(sl.r))}</span><div class="grow1"><b>Stove ${k + 1}: ${nameOf(sl.r)}</b> <small>waiting for ingredients</small><br>${ing(r)}
+        <br>${btn('Cook something else', 'cookStop', { arg: k, cls: 'small' })}</div></div>`;
+    } else if (sl.r) {
       const r = S.RECIPE[sl.r];
       h += `<div class="card rowC"><span class="art" style="width:52px;height:52px">${A.svg(A.itemIcon(sl.r))}</span><div class="grow1"><b>Stove ${k + 1}: ${nameOf(sl.r)}</b> <small>${fmtTime(sl.left)} left</small>
         <div class="tbar"><i style="width:${(1 - sl.left / r.time) * 100}%;background:var(--gold)"></i></div>
         <label style="font-size:13px"><input type="checkbox" data-act="cookRep" data-arg="${k}" ${sl.rep ? 'checked' : ''}> keep cooking while there are ingredients</label></div></div>`;
     } else {
-      h += `<div class="card"><b>Stove ${k + 1}</b> <small>idle: pick a dish</small><div class="recipes">${recs.map(r => `<button class="btn small recipe" data-act="cook" data-arg="${k}:${r.id}" ${S.canCook(s, r.id) ? '' : 'disabled'}>
-        <span class="ic" style="width:30px;height:30px">${A.svg(A.itemIcon(r.id))}</span><span class="grow1"><b>${nameOf(r.id)}</b> ${coinsTxt(S.sellPrice(s, r.id))} · ${fmtTime(r.time)}<br>${ing(r)}</span></button>`).join('')}</div></div>`;
+      if (firstIdle < 0) firstIdle = k;
+      idle++;
     }
   }
+  if (firstIdle >= 0) h += `<div class="card"><b>${idle > 1 ? `${idle} stoves are idle` : `Stove ${firstIdle + 1} is idle`}</b> <small>pick a dish to cook</small><div class="recipes">${recs.map(r => `<button class="btn small recipe" data-act="cook" data-arg="${firstIdle}:${r.id}" ${S.canCook(s, r.id) ? '' : 'disabled'}>
+        <span class="ic" style="width:30px;height:30px">${A.svg(A.itemIcon(r.id))}</span><span class="grow1"><b>${nameOf(r.id)}</b> ${coinsTxt(S.sellPrice(s, r.id))} · ${fmtTime(r.time)}<br>${ing(r)}</span></button>`).join('')}</div></div>`;
   h += `<small class="muted" style="display:block;margin:-4px 2px 8px">Cooking leaves alone anything open orders or the current village project still need.</small>`;
   if (next) h += `<div class="card muted"><small>Next recipe: ${nameOf(next.id)} at level ${next.lvl}.</small></div>`;
   return h;
@@ -589,12 +648,26 @@ document.querySelector('main').addEventListener('click', (e) => {
     case 'feed10': ok = S.buyFeed(s, 10) > 0; break;
     case 'feedFill': ok = S.buyFeed(s, S.feedCap(s)) > 0; break;
     case 'mill': ok = S.mill(s, arg, 9999) > 0; break;
-    case 'collectAll': ok = S.collectAll(s) > 0; if (ok) sfx.cluck(); break;
+    case 'collectAll': ok = S.collectAll(s) + S.pickAll(s) > 0; if (ok) sfx.cluck(); break;
     case 'collect': ok = S.collect(s, arg) > 0; if (ok) sfx.cluck(); break;
     case 'buyAnimal': ok = S.buyAnimal(s, arg); break;
+    case 'pick': { const n = S.pickTree(s, +arg); ok = n > 0; if (ok) { sfx.harvest?.(); floater('+' + n, e.clientX, e.clientY); } break; }
+    case 'pickAll': ok = S.pickAll(s) > 0; break;
+    case 'plot': ok = S.buyPlot(s); if (ok) leafBurst(); break;
+    case 'treeMenu': treeMenu(+arg); return;
+    case 'clearTree': { const i = +arg, tr = s.orchard.trees[i]; if (!tr) return; modal(`<h2>Dig up this ${S.TREE[tr.k].name} tree?</h2><p>The plot will be free for a new sapling. You don't get the sapling's price back${tr.store ? `, and the ${tr.store} fruit on it are picked for you first` : ''}.</p>`, [{ label: 'Keep it', primary: true }, { label: 'Dig it up', fn: () => { S.pickTree(s, i); S.clearTree(s, i); render(true); } }]); return; }
     case 'fill': ok = S.fillOrder(s, +arg); break;
     case 'discard': ok = S.discardOrder(s, +arg); break;
-    case 'deliver': ok = S.deliverProject(s, arg); if (!ok) flashHint('You have nothing to give yet.'); break;
+    case 'deliver': {
+      const p = D.PROJECTS.find(x => x.id === arg), give = Math.min(s.coins, p.coins - s.proj[arg].coins);
+      if (give > 500 && give > s.coins * 0.5) {
+        modal(`<h2>Give ${fmt(give)} coins?</h2><p>That's ${give >= s.coins ? 'all' : 'most'} of your coins, for the ${p.name}. You can also give only the goods it needs for now.</p>`, [
+          { label: `Give ${fmt(give)} coins too`, primary: true, fn: () => { S.deliverProject(s, arg); render(true); } },
+          { label: 'Goods only', fn: () => { if (!S.deliverProject(s, arg, false)) flashHint('No spare goods for it yet.'); render(true); } }]);
+        return;
+      }
+      ok = S.deliverProject(s, arg); if (!ok) flashHint('You have nothing to give yet.'); break;
+    }
     case 'row': ok = S.buyRow(s); layoutKey = ''; break;
     case 'col': ok = S.buyCol(s); layoutKey = ''; break;
     case 'hire': ok = S.hireHelper(s, +arg, bestHelperSeed()); rowTagKey = ''; break;
@@ -607,6 +680,7 @@ document.querySelector('main').addEventListener('click', (e) => {
     case 'fair': ok = S.deliverFair(s) > 0; break;
     case 'serve': ok = S.serveVisitor(s, +arg); break;
     case 'decor': ok = S.buyDecor(s, arg); if (ok) { yardKey = ''; leafBurst(); } break;
+    case 'cookStop': ok = S.stopCooking(s, +arg); if (ok) s.kitchen.slots[+arg].rep = true; break;
     case 'cook': { const [k, id] = arg.split(':'); ok = S.cook(s, +k, id); break; }
     case 'mute': setMuted(!muted); syncMute(); break;
     case 'reset': modal('<h2>Start a new farm?</h2><p>This wipes your farm, coins and achievements in this browser. It can\'t be undone.</p>', [{ label: 'Keep my farm', primary: true }, { label: 'Wipe and restart', fn: () => { localStorage.removeItem(SAVE_KEY); wiping = true; location.reload(); } }]); return;
@@ -631,7 +705,7 @@ function bestHelperSeed() {
 // ---------- badges ----------
 function renderBadges() {
   const set = (id, n) => { const el = $(id); el.textContent = n > 9 ? '9+' : n; el.classList.toggle('show', n > 0); };
-  set('b-animals', D.ANIMALS.reduce((a, x) => a + (s.animals[x.id].store ? 1 : 0), 0));
+  set('b-animals', D.ANIMALS.reduce((a, x) => a + (s.animals[x.id].store ? 1 : 0), 0) + (s.orchard.trees.some(tr => tr && tr.store) ? 1 : 0));
   set('b-village', s.orders.filter((_, k) => S.canFill(s, k)).length + s.visitors.filter((_, k) => S.canServe(s, k)).length + (s.fair && s.fair.got < 3 && (s.inv[s.fair.item] || 0) > S.reservedFor(s, s.fair.item) ? 1 : 0));
   let shop = 0;
   if (s.level >= D.HELPER_UNLOCK_LVL && S.helperCount(s) < s.rows && s.coins >= D.HELPER_COST(S.helperCount(s))) shop++;

@@ -7,6 +7,7 @@ export const ANIMAL = Object.fromEntries(D.ANIMALS.map(a => [a.id, a]));
 export const PROJECT = Object.fromEntries(D.PROJECTS.map(p => [p.id, p]));
 export const RECIPE = Object.fromEntries(D.RECIPES.map(r => [r.id, r]));
 export const UPG = Object.fromEntries(D.UPGRADES.map(u => [u.id, u]));
+export const TREE = Object.fromEntries(D.TREES.map(t => [t.id, t]));
 const TILES = D.MAX_ROWS * D.MAX_COLS;
 
 export function newState(nowMs = Date.now()) {
@@ -30,7 +31,8 @@ export function newState(nowMs = Date.now()) {
     fair: null, ribbons: 0,
     kitchen: { slots: [{ r: null, left: 0, rep: true }] },
     decor: {}, visitors: [], visitTimer: 90, cards: {},
-    stats: { harvestSeasons: 0, visitors: 0, missed: 0, gifts: 0, harvested: 0, watered: 0, planted: 0, earned: 0, orders: 0, products: 0, cooked: 0, golds: 0, seasons: 0, grown: {}, bestAway: 0, winterThrive: 0 },
+    orchard: { plots: 1, trees: Array.from({ length: D.TREE_PLOTS }, () => null) },
+    stats: { fruit: 0, treesGrown: {}, harvestSeasons: 0, visitors: 0, missed: 0, gifts: 0, harvested: 0, watered: 0, planted: 0, earned: 0, orders: 0, products: 0, cooked: 0, golds: 0, seasons: 0, grown: {}, bestAway: 0, winterThrive: 0 },
     ach: {},
     tut: 0,
     lastSeen: nowMs,
@@ -70,6 +72,9 @@ export function load(json, nowMs = Date.now()) {
   o.kitchen.slots = o.kitchen.slots.filter(k => k && typeof k === 'object').map(k => fill(k, { r: null, left: 0, rep: true }));
   syncSlots(o);
   if (Array.isArray(o.orders)) for (const od of o.orders) if (typeof od.born !== 'number') od.born = o.t;
+  if (!Array.isArray(o.orchard.trees)) o.orchard.trees = [];
+  o.orchard.trees = Array.from({ length: D.TREE_PLOTS }, (_, i) => { const tr = o.orchard.trees[i]; return tr && typeof tr === 'object' && TREE[tr.k] ? fill(tr, { k: tr.k, age: 0, store: 0, timer: 0 }) : null; });
+  o.orchard.plots = Math.max(1, Math.min(D.TREE_PLOTS, o.orchard.plots | 0));
   if (!Array.isArray(o.visitors)) o.visitors = [];
   o.visitors = o.visitors.filter(v => v && D.TOWNS.some(t => t.id === v.town) && (!v.want || CROP[v.want] || D.PRODUCTS[v.want]));
   o.ev = [];
@@ -288,11 +293,11 @@ export function projectNeeds(s, id) {
   const items = Object.entries(p.items).map(([it, n]) => ({ id: it, need: n, have: st.items[it] || 0 }));
   return { coins: { need: p.coins, have: st.coins }, items, hearts: { need: p.hearts, have: s.hearts } };
 }
-export function deliverProject(s, id) {
+export function deliverProject(s, id, coinsToo = true) {
   const p = PROJECT[id], st = s.proj[id];
   if (!p || st.done || s.level < p.lvl) return false;
   let moved = false;
-  const c = Math.min(s.coins, p.coins - st.coins);
+  const c = coinsToo ? Math.min(s.coins, p.coins - st.coins) : 0;
   if (c > 0) { s.coins -= c; st.coins += c; moved = true; }
   for (const [it, n] of Object.entries(p.items)) {
     const give = Math.min(Math.max(0, (s.inv[it] || 0) - reservedFor(s, it)), n - (st.items[it] || 0));
@@ -318,7 +323,7 @@ export const kitchenOpen = (s) => s.level >= D.KITCHEN_LVL;
 export const unlockedRecipes = (s) => D.RECIPES.filter(r => r.lvl <= s.level);
 function syncSlots(s) { while (s.kitchen.slots.length < stoveCount(s)) s.kitchen.slots.push({ r: null, left: 0, rep: true }); }
 // how many of an item cooking may use: leave what open orders need
-const spare = (s, id) => Math.max(0, (s.inv[id] || 0) - reservedFor(s, id) - projectReserve(s, id));
+export const spare = (s, id) => Math.max(0, (s.inv[id] || 0) - reservedFor(s, id) - projectReserve(s, id));
 export function canCook(s, id) {
   const r = RECIPE[id]; if (!r || r.lvl > s.level || !kitchenOpen(s)) return false;
   return Object.entries(r.items).every(([it, n]) => spare(s, it) >= n);
@@ -339,9 +344,10 @@ function kitchenTick(s, dt) {
     while (sl.r && t > 0) {
       if (sl.left > 0) { const d = Math.min(t, sl.left); sl.left -= d; t -= d; if (sl.left > 0) break;
         const id = sl.r; s.inv[id] = (s.inv[id] || 0) + 1; s.stats.cooked++; addXp(s, D.PRODUCTS[id].xp); }
-      // finished: cook again if set to repeat and there are ingredients, else the stove goes idle
+      // finished: cook again if set to repeat. Without ingredients a repeating stove waits for them; otherwise it goes idle.
       const id = sl.r;
-      if (!(sl.rep && canCook(s, id) && cookNow(s, sl, id))) { sl.r = null; sl.left = 0; }
+      if (!sl.rep) { sl.r = null; sl.left = 0; break; }
+      if (!(canCook(s, id) && cookNow(s, sl, id))) { sl.left = 0; break; }
     }
   }
 }
@@ -370,7 +376,7 @@ export const fairNeed = (s, id) => s.fair && s.fair.item === id && s.fair.got < 
 // a dish counts as producible when every ingredient is an unlocked crop or comes from an animal you own
 const PRODUCER = Object.fromEntries(D.ANIMALS.map(a => [a.product, a.id]));
 export function canProduce(s, r) {
-  return Object.keys(r.items).every(it => CROP[it] ? CROP[it].lvl <= s.level : PRODUCER[it] ? s.animals[PRODUCER[it]].n > 0 : false);
+  return Object.keys(r.items).every(it => CROP[it] ? CROP[it].lvl <= s.level : PRODUCER[it] ? s.animals[PRODUCER[it]].n > 0 : TREE[it] ? grownTrees(s, it) > 0 : false);
 }
 export function fairReward(s, tier) { const f = s.fair; return Math.round(f.tiers[tier] * sellPrice(s, f.item) * (1 + tier)); }
 export function deliverFair(s) {
@@ -385,6 +391,49 @@ export function deliverFair(s) {
     emit(s, { type: 'ribbon', tier: f.got, coins });
   }
   return give;
+}
+
+// ---------- orchard ----------
+export const orchardOpen = (s) => s.level >= D.ORCHARD_LVL;
+export const treeGrown = (tr) => !!tr && tr.age >= TREE[tr.k].grow;
+export const grownTrees = (s, k) => s.orchard.trees.filter(tr => treeGrown(tr) && (!k || tr.k === k)).length;
+export const treeHold = (k) => TREE[k].yield * D.TREE_HOLD;
+export const treeInSeason = (s, k) => TREE[k].seasons.includes(seasonIdx(s));
+export const fruitWaiting = (s) => s.orchard.trees.reduce((a, tr) => a + (tr ? tr.store : 0), 0);
+export function buyPlot(s) {
+  const k = s.orchard.plots; if (!orchardOpen(s) || k >= D.TREE_PLOTS || s.level < D.PLOT_LVL[k] || s.coins < D.PLOT_COST[k]) return false;
+  s.coins -= D.PLOT_COST[k]; s.orchard.plots++; return true;
+}
+export function plantTree(s, i, k) {
+  const tr = TREE[k]; if (!tr || !orchardOpen(s) || i < 0 || i >= s.orchard.plots || s.orchard.trees[i] || s.level < tr.lvl || s.coins < tr.cost) return false;
+  s.coins -= tr.cost; s.orchard.trees[i] = { k, age: 0, store: 0, timer: 0 }; return true;
+}
+export function clearTree(s, i) { if (!s.orchard.trees[i]) return false; s.orchard.trees[i] = null; return true; }
+export function pickTree(s, i) {
+  const tr = s.orchard.trees[i]; if (!tr || !tr.store) return 0;
+  const n = tr.store; s.inv[tr.k] = (s.inv[tr.k] || 0) + n; tr.store = 0;
+  addXp(s, D.PRODUCTS[tr.k].xp * n); s.stats.fruit += n;
+  return n;
+}
+export function pickAll(s) { let n = 0; for (let i = 0; i < D.TREE_PLOTS; i++) n += pickTree(s, i); return n; }
+function orchardTick(s, dt) {
+  const si = seasonIdx(s);
+  for (const tr of s.orchard.trees) {
+    if (!tr) continue;
+    const T = TREE[tr.k];
+    if (tr.age < T.grow) {
+      tr.age += dt;
+      if (tr.age >= T.grow) { s.stats.treesGrown[tr.k] = 1; emit(s, { type: 'treeGrown', k: tr.k }); }
+      continue;
+    }
+    if (!T.seasons.includes(si)) continue;          // resting out of season
+    tr.timer += dt;
+    while (tr.timer >= T.every) {
+      const room = treeHold(tr.k) - tr.store;
+      if (room <= 0) { tr.timer = Math.min(tr.timer, T.every); break; }
+      tr.timer -= T.every; tr.store += Math.min(T.yield, room);
+    }
+  }
 }
 
 // ---------- decor and visitors ----------
@@ -402,11 +451,13 @@ function makeVisitor(s) {
   // towns you have no postcard from yet are three times as likely
   const tw = towns.map(t => s.cards[t.id] ? 1 : 3), tot = tw.reduce((a, b) => a + b, 0);
   let r = rand(s) * tot, ti = 0; for (; ti < towns.length - 1; ti++) { r -= tw[ti]; if (r <= 0) break; }
-  const v = { name: D.VISITOR_NAMES[Math.floor(rand(s) * D.VISITOR_NAMES.length)], town: towns[ti].id, want: null, q: 0, coins: 0, born: s.t };
+  const names = D.VISITOR_NAMES.filter(n => !s.visitors.some(x => x.name === n));
+  const v = { name: names[Math.floor(rand(s) * names.length)], town: towns[ti].id, want: null, q: 0, coins: 0, born: s.t };
   const pool = [];
   // crops: only ones in season now, or ones already in the barn (enough for the smallest ask)
   for (const c of unlockedCrops(s)) if (!offSeason(s, c) || (s.inv[c.id] || 0) >= 3) pool.push({ id: c.id, w: thrives(s, c) ? 2 : offSeason(s, c) ? 0.5 : 1, q: [3, offSeason(s, c) ? Math.max(3, Math.min(8, s.inv[c.id])) : 8] });
   for (const a of D.ANIMALS) if (s.animals[a.id].n > 0) pool.push({ id: a.product, w: 1.2, q: [2, 4] });
+  for (const T of D.TREES) if (grownTrees(s, T.id) && (treeInSeason(s, T.id) || (s.inv[T.id] || 0) >= 3)) pool.push({ id: T.id, w: 1, q: [3, treeInSeason(s, T.id) ? 6 : Math.max(3, Math.min(6, s.inv[T.id]))] });
   for (const rc of unlockedRecipes(s)) if (kitchenOpen(s) && canProduce(s, rc)) pool.push({ id: rc.id, w: 0.8, q: [1, 2] });
   if (rand(s) < 0.3 || !pool.length) {   // a sightseer: just wants to look around, and tips (also when nothing fits right now)
     const top = Math.max(...unlockedCrops(s).map(c => sellPrice(s, c.id)));
@@ -459,6 +510,7 @@ function makeOrder(s) {
   const pool = [];
   for (const c of unlockedCrops(s)) pool.push({ id: c.id, w: thrives(s, c) ? 3 : offSeason(s, c) ? 0.6 : 1.4, per: c.grow, sell: c.sell, xp: c.xp });
   for (const a of D.ANIMALS) if (s.animals[a.id].n > 0) pool.push({ id: a.product, w: 1.6, per: a.every / s.animals[a.id].n, sell: D.PRODUCTS[a.product].sell, xp: D.PRODUCTS[a.product].xp });
+  for (const T of D.TREES) { const n = grownTrees(s, T.id); if (n && treeInSeason(s, T.id)) pool.push({ id: T.id, w: 1.2, per: T.every / T.yield / n, sell: D.PRODUCTS[T.id].sell, xp: D.PRODUCTS[T.id].xp }); }
   for (const r of unlockedRecipes(s)) if (kitchenOpen(s) && canProduce(s, r)) pool.push({ id: r.id, w: 0.7, per: r.time * 2, sell: D.PRODUCTS[r.id].sell, xp: D.PRODUCTS[r.id].xp, dish: true });
   const kinds = 1 + (rand(s) < 0.55 ? 1 : 0) + (s.level >= 6 && rand(s) < 0.4 ? 1 : 0);
   const items = {}; let value = 0, xp = 0;
@@ -548,6 +600,7 @@ export function tick(s, dt) {
     }
   }
   kitchenTick(s, dt);
+  orchardTick(s, dt);
   // animals
   for (const a of D.ANIMALS) {
     const st = s.animals[a.id]; if (!st.n) continue;
@@ -579,7 +632,7 @@ export function catchUp(s, seconds) {
   const cap = offlineCap(s), secs = Math.max(0, Math.min(seconds, cap));
   awayNow = true;
   for (const v of s.visitors) v.away = true;   // whoever is already at the gate waits longer too
-  const b = { visitors: s.stats.visitors, missed: s.stats.missed, gifts: s.stats.gifts, coins: s.coins, harvested: s.stats.harvested, products: animalStore(s), level: s.level, t: s.t };
+  const b = { fruit: fruitWaiting(s), visitors: s.stats.visitors, missed: s.stats.missed, gifts: s.stats.gifts, coins: s.coins, harvested: s.stats.harvested, products: animalStore(s), level: s.level, t: s.t };
   const evSave = s.ev; s.ev = [];
   let left = secs;
   while (left > 0) { const d = Math.min(5, left); tick(s, d); left -= d; }
@@ -589,7 +642,7 @@ export function catchUp(s, seconds) {
   s.ev = evSave; for (const e of levelEv) emit(s, e);
   s.stats.bestAway = Math.max(s.stats.bestAway, seconds);
   return { away: seconds, simulated: secs, capped: seconds > cap, coins: s.coins - b.coins, harvested: s.stats.harvested - b.harvested,
-    products: animalStore(s) - b.products, visitorsCame: came, visitorsWaiting: s.visitors.length, visitorsMissed: s.stats.missed - b.missed, gifts: s.stats.gifts - b.gifts, levels: s.level - b.level, seasons: Math.floor(s.t / D.SEASON_LEN) - Math.floor(b.t / D.SEASON_LEN) };
+    products: animalStore(s) - b.products, fruit: fruitWaiting(s) - b.fruit, visitorsCame: came, visitorsWaiting: s.visitors.length, visitorsMissed: s.stats.missed - b.missed, gifts: s.stats.gifts - b.gifts, levels: s.level - b.level, seasons: Math.floor(s.t / D.SEASON_LEN) - Math.floor(b.t / D.SEASON_LEN) };
 }
 const animalStore = (s) => D.ANIMALS.reduce((a, x) => a + s.animals[x.id].store, 0);
 
@@ -613,6 +666,8 @@ const ACH_TEST = {
   visitor1: s => s.stats.visitors >= 1, visitor50: s => s.stats.visitors >= 50,
   friend1: s => friendTowns(s).length >= 1, friend6: s => friendTowns(s).length >= 6,
   cards6: s => Object.keys(s.cards).length >= 6, cardsAll: s => D.TOWNS.every(t => s.cards[t.id]),
+  fruit1: s => s.stats.fruit >= 1, fruit500: s => s.stats.fruit >= 500, grove: s => grownTrees(s) >= D.TREE_PLOTS,
+  allTrees: s => D.TREES.every(t => s.stats.treesGrown[t.id]),
   chef1: s => s.stats.cooked >= 1, chef100: s => s.stats.cooked >= 100,
 };
 export function checkAch(s) {

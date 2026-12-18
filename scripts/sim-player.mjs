@@ -15,6 +15,7 @@ const seen = new Set();
 let lastLevel = 1, expired = 0; const missedBy = {};
 
 const GLASS = !process.env.NOGLASS;
+const ORCH = !process.env.NOORCH;     // NOORCH=1: ignore the orchard (the v1.8 bot)
 const DECOR = !process.env.NODECOR;    // NODECOR=1: ignore decor and visitors (the v1.4 bot)
 const DECOR_W = +(process.env.DECOR_W || 2);   // how much dearer decor looks than its price when choosing what to buy   // NOGLASS=1 reproduces the v1.3 bot, which ignored greenhouses
 function effRate(c, glass = false) {   // coins per second per tile, watered when we can keep it wet
@@ -63,6 +64,18 @@ function purchases() {
   for (const u of D.UPGRADES) if (s.upg[u.id] < u.max && s.level >= u.lvl) add(S.upgCost(s, u.id) * (u.id === 'farmhouse' && profile !== 'idle' ? 3 : u.id === 'greenhouse' && process.env.GLASSFIRST ? 0.25 : 1), () => S.buyUpgrade(s, u.id), u.id);
   for (const a of D.ANIMALS) if (s.level >= a.lvl && s.animals[a.id].n < S.homeCap(s, a.id)) add(S.animalCost(s, a.id) * (projKeep(a.product) > 0 ? 0.3 : 1.2), () => S.buyAnimal(s, a.id), a.id);
   if (DECOR) for (const d of D.DECOR) if (!s.decor[d.id] && s.level >= d.lvl) add(d.cost * DECOR_W, () => S.buyDecor(s, d.id), 'decor');
+  if (ORCH && S.orchardOpen(s)) {
+    const rate = (k) => S.TREE[k].yield * D.PRODUCTS[k].sell / S.TREE[k].every * S.TREE[k].seasons.length / 4;
+    const avail = D.TREES.filter(T => T.lvl <= s.level).sort((a, b) => rate(b.id) - rate(a.id));
+    const o = s.orchard;
+    if (o.plots < D.TREE_PLOTS && s.level >= D.PLOT_LVL[o.plots]) add(D.PLOT_COST[o.plots], () => S.buyPlot(s), 'plot');
+    const empty = o.trees.findIndex((tr, i) => !tr && i < o.plots);
+    if (empty >= 0 && avail.length) { const T = avail.find(T => T.cost <= Math.max(s.coins, avail[avail.length - 1].cost)) || avail[avail.length - 1]; add(T.cost * 0.6, () => S.plantTree(s, empty, T.id), 'tree'); }
+    else if (empty < 0 && avail.length) {   // swap the weakest grown tree for a much better kind
+      let wi = -1; o.trees.forEach((tr, i) => { if (tr && (wi < 0 || rate(tr.k) < rate(o.trees[wi].k))) wi = i; });
+      if (wi >= 0 && rate(avail[0].id) > 3 * rate(o.trees[wi].k)) add(avail[0].cost * 2, () => { if (s.coins < avail[0].cost) return false; S.pickTree(s, wi); S.clearTree(s, wi); return S.plantTree(s, wi, avail[0].id); }, 'treeSwap');
+    }
+  }
   return out.sort((a, b) => a.cost - b.cost);
 }
 
@@ -73,6 +86,7 @@ function visit() {
   if (s.upg.basket) S.harvestAll(s);
   else for (let i = 0; i < s.tiles.length && taps > 0; i++) if (S.harvest(s, i)) taps--;
   S.collectAll(s);
+  if (ORCH) S.pickAll(s);
   // orders: fill what we can; turn down any that has sat for 20 minutes
   for (let k = s.orders.length - 1; k >= 0; k--) {
     S.fillOrder(s, k);   // no turning down: the board's own expiry has to keep it moving
@@ -85,10 +99,10 @@ function visit() {
   const cookKeep = {};
   if (S.kitchenOpen(s) && !process.env.NOCOOK) {
     const margin = (r) => (S.sellPrice(s, r.id) - Object.entries(r.items).reduce((a, [it, n]) => a + n * S.sellPrice(s, it), 0)) / r.time;
-    const recs = S.unlockedRecipes(s).filter(r => Object.keys(r.items).every(it => S.CROP[it] || s.animals[Object.values(S.ANIMAL).find(a => a.product === it)?.id]?.n));
+    const recs = S.unlockedRecipes(s).filter(r => Object.keys(r.items).every(it => S.CROP[it] || (S.TREE[it] ? S.grownTrees(s, it) : s.animals[Object.values(S.ANIMAL).find(a => a.product === it)?.id]?.n)));
     const ordered = (r) => s.orders.some(o => o.items[r.id] > (s.inv[r.id] || 0)) || S.fairNeed(s, r.id) > 0 || (DECOR && S.visitorWant(s, r.id) > (s.inv[r.id] || 0)) ? 1 : 0;
     recs.sort((a, b) => ordered(b) - ordered(a) || margin(b) - margin(a));
-    for (let k = 0; k < S.stoveCount(s); k++) if (!s.kitchen.slots[k]?.r) for (const r of recs) if (S.cook(s, k, r.id)) break;
+    for (let k = 0; k < S.stoveCount(s); k++) { const sl = s.kitchen.slots[k]; if (sl && sl.r && sl.left <= 0) sl.r = null; if (!sl?.r) for (const r of recs) if (S.cook(s, k, r.id)) break; }
     if (recs[0]) for (const [it, n] of Object.entries(recs[0].items)) cookKeep[it] = n * 2 * S.stoveCount(s);
   }
   // sell everything not needed
@@ -115,7 +129,7 @@ function visit() {
   // shop
   for (let n = 0; n < 4; n++) {
     const list = purchases(); if (!list.length) break;
-    if (!list[0].fn()) break;
+    if (!list[0].fn()) { if (process.env.TRACEP && s.coins > list[0].cost) console.log(hmx(s.t), 'FAIL', list[0].name, Math.round(list[0].cost), Math.round(s.coins)); break; }
   }
   // projects: put spare coins in once nothing cheap is left to buy
   for (const p of D.PROJECTS) {
@@ -160,6 +174,7 @@ while (s.t < end) {
   }
   s.ev.length = 0;
   for (const [k, cond] of [['first helper', S.helperCount(s) >= 1], ['all land', s.rows === 8 && s.cols === 6], ['8 helpers', S.helperCount(s) === 8],
+    ['first tree grown', S.grownTrees(s) > 0], ['6 trees grown', S.grownTrees(s) >= 6],
     ['first chicken', s.animals.chicken.n > 0], ['first cow', s.animals.cow.n > 0], ['first pig', s.animals.pig.n > 0], ['greenhouse 1', S.greenRows(s) >= 1], ['greenhouse 2', S.greenRows(s) >= 2]]) {
     if (cond && !seen.has(k)) { seen.add(k); mark(k); }
   }
@@ -169,8 +184,10 @@ console.log(`cooked=${s.stats.cooked} profile=${profile}  played ${hours}h  leve
 for (const [t, w] of log) if (!w.startsWith('ach') || process.argv.includes('--ach')) console.log(hm(t).padEnd(6), w);
 console.log('friend towns:', S.friendTowns(s).length, 'gift coins/season:', S.fmt(S.giftValue(s) * S.friendTowns(s).length), 'gifts:', s.stats.gifts, 'missed visitors:', s.stats.missed, JSON.stringify(missedBy));
 console.log('decor:', D.DECOR.filter(d => s.decor[d.id]).length + '/' + D.DECOR.length, 'charm:', S.charm(s), 'visitors served:', s.stats.visitors, 'postcards:', Object.keys(s.cards).length + '/' + D.TOWNS.length);
+console.log('orchard:', s.orchard.plots + ' plots', s.orchard.trees.map(tr => tr ? tr.k : '-').join(','), 'fruit picked:', s.stats.fruit);
 console.log('ribbons:', s.ribbons, 'golds:', s.stats.golds, 'orders expired:', expired);
 console.log('projects:', D.PROJECTS.map(p => `${p.id}:${s.proj[p.id].done ? 'done' : Math.round(100 * s.proj[p.id].coins / p.coins) + '%c'}`).join(' '));
 console.log('upgrades:', JSON.stringify(s.upg), 'animals:', D.ANIMALS.map(a => a.id + s.animals[a.id].n).join(' '), 'helpers:', s.helpers.map(h => h ? h.lvl : '-').join(''));
 // DUMP=path writes the final state as a save file (for staged tester runs).
 if (process.env.DUMP) { const fs = await import('node:fs'); s.lastSeen = Date.now(); fs.writeFileSync(process.env.DUMP, S.serialize(s)); console.log('wrote', process.env.DUMP); }
+if (process.env.TRACEP) console.log('END', s.level, JSON.stringify(s.orchard), purchases().slice(0,6).map(x=>x.name+':'+Math.round(x.cost)).join(' '));

@@ -62,6 +62,15 @@ export const PRODUCTS = {
   cake:    { name: 'Honey Cake',   sell: 1100, xp: 18 },
   sorbet:  { name: 'Melon Sorbet', sell: 2500, xp: 28 },
   pie:     { name: 'Truffle Pie',  sell: 3500, xp: 36 },
+  // orchard fruit and fruit dishes
+  apple:   { name: 'Apple',   sell: 110,  xp: 2 },
+  cherry:  { name: 'Cherry',  sell: 210,  xp: 3 },
+  pear:    { name: 'Pear',    sell: 360,  xp: 5 },
+  peach:   { name: 'Peach',   sell: 650,  xp: 8 },
+  plum:    { name: 'Plum',    sell: 1100, xp: 12 },
+  cider:   { name: 'Apple Cider',    sell: 620,  xp: 10 },
+  tart:    { name: 'Cherry Tart',    sell: 1050, xp: 16 },
+  cobbler: { name: 'Peach Cobbler',  sell: 2500, xp: 30 },
 };
 // Kitchen recipes: ingredients are used when cooking starts; the dish goes to the barn when done.
 export const KITCHEN_LVL = 8;
@@ -74,12 +83,30 @@ export const RECIPES = [
   { id: 'cake',    lvl: 15, time: 420, items: { honey: 2, egg: 2, wheat: 3 } },
   { id: 'sorbet',  lvl: 16, time: 360, items: { melon: 2, honey: 1 } },
   { id: 'pie',     lvl: 19, time: 600, items: { truffle: 1, garlic: 3, wheat: 2 } },
+  { id: 'cider',   lvl: 10, time: 240, items: { apple: 4 } },
+  { id: 'tart',    lvl: 12, time: 360, items: { cherry: 3, wheat: 2, egg: 2 } },
+  { id: 'cobbler', lvl: 17, time: 480, items: { peach: 2, honey: 1, wheat: 2 } },
 ];
 export const STORE_PER_ANIMAL = 6;   // products an animal can hold before it stops producing
 export const FEED_PRICE = 3;
 export const FEED_FROM = { wheat: 3, corn: 6 };   // the mill turns crops into feed
 
 // Upgrades bought in the shop. cost(level) = base * grow^level.
+// Orchard: fruit trees are planted once. A sapling grows up over a while (any season), then fruits in its seasons
+// and holds the fruit until you pick it, up to TREE_HOLD pickings' worth.
+export const ORCHARD_LVL = 9;
+export const TREE_PLOTS = 6;
+export const PLOT_COST = [0, 3000, 15000, 60000, 240000, 900000];   // cost to open plot i (the first is free)
+export const PLOT_LVL  = [9, 10, 12, 14, 17, 20];
+export const TREE_HOLD = 3;
+export const TREES = [
+  { id: 'apple',  name: 'Apple',  lvl: 9,  cost: 1500,   grow: 600,  every: 150, yield: 3, seasons: [1, 2], fruit: '#e0473f' },
+  { id: 'cherry', name: 'Cherry', lvl: 11, cost: 6000,   grow: 900,  every: 200, yield: 3, seasons: [0, 1], fruit: '#b3203a' },
+  { id: 'pear',   name: 'Pear',   lvl: 13, cost: 20000,  grow: 1200, every: 240, yield: 3, seasons: [1, 2], fruit: '#c8d24a' },
+  { id: 'peach',  name: 'Peach',  lvl: 16, cost: 70000,  grow: 1500, every: 300, yield: 3, seasons: [1],    fruit: '#f4a261' },
+  { id: 'plum',   name: 'Plum',   lvl: 19, cost: 220000, grow: 1800, every: 360, yield: 3, seasons: [2, 0], fruit: '#6b3fa0' },
+];
+
 export const UPGRADES = [
   { id: 'basket',     name: 'Wicker Basket',    desc: 'Adds a "Harvest all" button.',               base: 90,   grow: 1,   max: 1,  lvl: 1 },
   { id: 'can',        name: 'Big Watering Can', desc: 'Adds a "Water all" button.',                 base: 220,  grow: 1,   max: 1,  lvl: 2 },
@@ -157,6 +184,10 @@ export const ACHIEVEMENTS = [
   { id: 'friend1',      name: 'Pen Friend',        desc: 'Make a friend town (8 postcards from it).' },
   { id: 'friend6',      name: 'Well Connected',    desc: 'Have 6 friend towns.' },
   { id: 'cardsAll',     name: 'Postcard Wall',     desc: 'Collect a postcard from every town.' },
+  { id: 'fruit1',       name: 'First Fruit',       desc: 'Pick fruit from your orchard.' },
+  { id: 'fruit500',     name: 'Fruit Stand',       desc: 'Pick 500 fruit.' },
+  { id: 'grove',        name: 'Little Grove',      desc: 'Have six grown fruit trees.' },
+  { id: 'allTrees',     name: 'Five Kinds',        desc: 'Grow one of every fruit tree.' },
 ];
 
 // Decor: one-off buys that make the farm charming. Charm brings visitors sooner, rarer towns, and a small price bonus.
