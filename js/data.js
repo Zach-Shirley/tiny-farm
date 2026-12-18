@@ -204,6 +204,9 @@ export const ACHIEVEMENTS = [
   { id: 'cow',          name: 'Moo',               desc: 'Buy a cow.' },
   { id: 'animals10',    name: 'Menagerie',         desc: 'Own 10 animals.' },
   { id: 'allAnimals',   name: 'Old MacFarm',       desc: 'Own one of every animal.' },
+  { id: 'gen2',         name: 'Next Generation',   desc: 'Pass the farm on for the first time.' },
+  { id: 'heir25',       name: 'Seed Keeper',       desc: 'Hold 25 heirloom seeds.' },
+  { id: 'gen2fest',     name: 'Family Tradition',  desc: 'Host the Harvest Festival again in a later generation.' },
   { id: 'duck',         name: 'Quack',             desc: 'Buy a duck.' },
   { id: 'goat',         name: 'Kid Gloves',        desc: 'Buy a goat.' },
   { id: 'alpaca',       name: 'Fluffy Neighbour',  desc: 'Buy an alpaca.' },
@@ -286,5 +289,10 @@ export const RIBBON_BONUS = 0.02, RIBBON_CAP = 50;   // each fair ribbon: +2% se
 
 export const RAIN_SLOT = 240, RAIN_CHANCE = 0.45, RAIN_LEN = 60;   // spring/autumn: a 60s shower in about 45% of 4-minute slots
 
+// Passing the farm on (after the Harvest Festival): start a new generation and keep heirloom seeds.
+// Heirlooms earned = floor(sqrt(coins earned this generation / HEIR_DIV)); each one is permanent.
+export const HEIR_DIV = 1e5;
+export const HEIR_PRICE = 0.06, HEIR_XP = 0.08, HEIR_GROW = 0.03;   // per heirloom: sell prices, XP and crop growth
+export const HEIR_HEARTS = 3, HEIR_HEARTS_CAP = 60;   // village goodwill: a new generation starts with this many hearts per heirloom
 export const MAX_LEVEL = 30;
 export const XP_NEED = (lvl) => Math.round(18 * Math.pow(lvl, 1.85) + 8 * Math.pow(1.22, lvl));

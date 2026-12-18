@@ -159,16 +159,19 @@ function visit() {
   });
 }
 
+const PASSON = !!process.env.PASSON, PASS_WAIT = +(process.env.PASS_WAIT ?? 30);   // PASSON=1: pass the farm on PASS_WAIT minutes after each Festival
+let festAt = null, genT0 = 0;
 const hmx = (t) => `${Math.floor(t / 3600)}h${String(Math.floor(t % 3600 / 60)).padStart(2, "0")}`;
 const end = hours * 3600;
 let nextVisit = 0, nextCast = 0, rs = 7;
 const rand01 = () => (rs = (rs * 16807) % 2147483647) / 2147483647;
 while (s.t < end) {
-  if (ROD && S.pondOpen(s) && s.t >= nextCast && !(profile === 'mixed' && s.t > 1200) && profile !== 'idle') { if (s.t % 60 < ROD) { if (rand01() < 0.85) S.reelIn(s); } nextCast = s.t + Math.round((D.BITE_MIN + D.BITE_MAX) / 2 + 1.5); }
-  if (s.t >= nextVisit) { visit(); nextVisit = s.t + (profile === 'mixed' && s.t > 1200 ? 900 : P.every); }
+  if (ROD && S.pondOpen(s) && s.t >= nextCast && !(profile === 'mixed' && s.t - genT0 > 1200) && profile !== 'idle') { if (s.t % 60 < ROD) { if (rand01() < 0.85) S.reelIn(s); } nextCast = s.t + Math.round((D.BITE_MIN + D.BITE_MAX) / 2 + 1.5); }
+  if (s.t >= nextVisit) { visit(); nextVisit = s.t + (profile === 'mixed' && s.t - genT0 > 1200 ? 900 : P.every); }
   if (process.env.TRACE && s.t % 1800 === 0) console.log(hmx(s.t), "L" + s.level, JSON.stringify(s.proj[process.env.TRACE]), "hearts", s.hearts, "pigs", s.animals.pig.n, "bees", s.animals.bee.n, "helpers", s.helpers.map(h => h ? h.seed.slice(0,4) : "-").join(","));
   S.tick(s, 1);
   S.checkAch(s);
+  if (PASSON && s.proj.festival.done) { festAt ??= s.t; if (s.t - festAt >= PASS_WAIT * 60 && S.canPassOn(s)) { const g = S.passOn(s); mark(`PASS ON -> gen ${s.gen}, +${g} heirlooms (${s.heir} total)`); festAt = null; genT0 = s.t; seen.clear(); } }
   for (const e of s.ev) {
     if (e.type === 'level' && [2, 3, 5, 8, 10, 12, 14, 16, 18, 20, 25, 30].includes(e.level)) mark('level ' + e.level);
     if (e.type === 'project') mark('PROJECT ' + e.name);
@@ -187,7 +190,7 @@ while (s.t < end) {
   }
 }
 const hm = (t) => `${Math.floor(t / 3600)}h${String(Math.floor(t % 3600 / 60)).padStart(2, '0')}`;
-console.log(`cooked=${s.stats.cooked} profile=${profile}  played ${hours}h  level=${s.level} coins=${S.fmt(s.coins)} earned=${S.fmt(s.stats.earned)} orders=${s.stats.orders} hearts=${s.hearts} ach=${Object.keys(s.ach).length}/${D.ACHIEVEMENTS.length}`);
+console.log(`gen=${s.gen} heir=${s.heir} cooked=${s.stats.cooked} profile=${profile}  played ${hours}h  level=${s.level} coins=${S.fmt(s.coins)} earned=${S.fmt(s.stats.earned)} orders=${s.stats.orders} hearts=${s.hearts} ach=${Object.keys(s.ach).length}/${D.ACHIEVEMENTS.length}`);
 for (const [t, w] of log) if (!w.startsWith('ach') || process.argv.includes('--ach')) console.log(hm(t).padEnd(6), w);
 console.log('friend towns:', S.friendTowns(s).length, 'gift coins/season:', S.fmt(S.giftValue(s) * S.friendTowns(s).length), 'gifts:', s.stats.gifts, 'missed visitors:', s.stats.missed, JSON.stringify(missedBy));
 console.log('decor:', D.DECOR.filter(d => s.decor[d.id]).length + '/' + D.DECOR.length, 'charm:', S.charm(s), 'visitors served:', s.stats.visitors, 'postcards:', Object.keys(s.cards).length + '/' + D.TOWNS.length);

@@ -122,6 +122,7 @@ function handleEvents() {
       toast(`<b>Level ${e.level}!</b>${un.length ? '<br>Unlocked: ' + un.join(', ') : ''}`, 4500);
     } else if (e.type === 'ach') { sfx.ach(); toast(`🏅 <b>${e.name}</b> <small>${D.ACHIEVEMENTS.find(a => a.id === e.id).desc}</small>`, 2600); }
     else if (e.type === 'order') { sfx.coin(); toast(`${e.who} says thank you! +${fmt(e.coins)} coins, +${e.hearts} ♥`); }
+    else if (e.type === 'passOn') toast(`🌰 <b>Generation ${e.gen}</b> takes over the farm with ${e.heir} heirloom seeds: ${heirBonus(e.heir)}.`, 7000);
     else if (e.type === 'project') { sfx.level(); toast(`🎉 <b>${e.name}</b> is finished!<br>${e.reward}`, 6000); if (e.id === 'festival') setTimeout(festivalModal, 800); }
     else if (e.type === 'orderLeft') quietToast(`${e.who} found what they needed elsewhere. A new order is coming.`, 2600);
     else if (e.type === 'fair') toast(`🎀 <b>County Fair</b>: this season's showcase is ${nameOf(e.item)}. See the Village tab.`, 4500);
@@ -142,7 +143,7 @@ function thrivingList(si) {
   return l.length ? 'Thriving now: ' + l.join(', ') + '.' : '';
 }
 function festivalModal() {
-  modal(`<h2>Festival Champion!</h2><div class="startArt">${A.svg(A.crop('moonbean', 3, 1))}${A.svg(A.itemIcon('heart'))}${A.svg(A.crop('pumpkin', 3, 2))}</div><p>The whole village came out for your Harvest Festival. Tiny Farm isn't so tiny any more.</p><p class="muted">The County Fair now runs every season: enter its showcase for ribbons that make everything sell for more.</p>`, [{ label: 'Hooray!', primary: true }]);
+  modal(`<h2>Festival Champion!</h2><div class="startArt">${A.svg(A.crop('moonbean', 3, 1))}${A.svg(A.itemIcon('heart'))}${A.svg(A.crop('pumpkin', 3, 2))}</div><p>The whole village came out for your Harvest Festival. Tiny Farm isn't so tiny any more.</p><p class="muted">The County Fair now runs every season: enter its showcase for ribbons that make everything sell for more. When you're ready, the Village tab lets you pass the farm on to the next generation for heirloom seeds.</p>`, [{ label: 'Hooray!', primary: true }]);
 }
 
 // ---------- field ----------
@@ -514,6 +515,24 @@ function treeMenu(i) {
   $('modal').querySelectorAll('[data-plant]').forEach(b => b.addEventListener('click', () => { if (S.plantTree(s, i, b.dataset.plant)) { $('modal').hidden = true; leafBurst(); render(true); } }));
 }
 
+const heirBonus = (n) => `+${Math.round(D.HEIR_PRICE * 100 * n)}% prices, +${Math.round(D.HEIR_XP * 100 * n)}% XP, +${Math.round(D.HEIR_GROW * 100 * n)}% growth`;
+function heirHtml() {
+  if (!s.proj.festival.done && !s.heir) return '';
+  const gain = S.heirGain(s), next = D.HEIR_DIV * Math.pow(gain + 1, 2) - S.genEarned(s);
+  let h = `<div class="secTitle">Heirloom seeds <small>generation ${s.gen}${s.heir ? ` · 🌰 ${s.heir} · ${heirBonus(s.heir)}` : ''}</small></div><div class="card">`;
+  if (!s.proj.festival.done) return h + `<small>Host the Harvest Festival again to pass the farm on to the next generation.</small></div>`;
+  h += `<small>Hand the farm to the next generation: you start a fresh farm, but keep heirloom seeds that make every generation faster. Coins you earn this generation decide how many you get.</small>
+    <div class="rowC" style="margin:8px 0;gap:10px;flex-wrap:wrap"><b>🌰 +${gain} heirloom${gain === 1 ? '' : 's'} now</b><small class="muted nw">next at ${coinsTxt(next)} more earned</small></div>
+    ${btn('Pass the farm on…', 'passOn', { disabled: !S.canPassOn(s), cls: 'small' })}</div>`;
+  return h;
+}
+function passOnModal() {
+  const gain = S.heirGain(s), after = s.heir + gain;
+  modal(`<h2>Pass the farm on?</h2><p>Generation ${s.gen + 1} starts a fresh farm with <b>🌰 ${after}</b> heirloom seeds: <b>${heirBonus(after)}</b>, for good. The village remembers your family too: you start with ❤️ ${S.heirHearts(after)} hearts.</p>
+    <p><b>You keep:</b> heirloom seeds, achievements, the farm journal and town postcards.<br><b>Starts over:</b> coins, level, land, crops, animals, trees, pots, helpers, upgrades, decor, village projects and fair ribbons.</p>
+    <p class="muted"><small>Waiting longer earns more seeds: the count grows with the square root of what you earn this generation.</small></p>`,
+    [{ label: 'Not yet', primary: true }, { label: `Pass it on (+${gain})`, fn: () => { if (S.passOn(s)) { clearTimeout(fishing.timer); fishing.state = 'idle'; layoutKey = ''; panelKey = ''; sfx.level(); save(); render(true); showTab('farm'); } } }]);
+}
 function fairHtml() {
   if (!S.fairOpen(s)) return '';
   const f = s.fair; if (!f) return '';
@@ -563,7 +582,7 @@ function howToGet(id, n) {
 }
 
 function villageHtml() {
-  let h = gateHtml() + fairHtml() + `<div class="secTitle">Village board <small>${s.orders.length} / ${S.orderSlots(s)} orders</small></div>`;
+  let h = gateHtml() + fairHtml() + heirHtml() + `<div class="secTitle">Village board <small>${s.orders.length} / ${S.orderSlots(s)} orders</small></div>`;
   if (s.level < 2) h += `<div class="card muted">The board opens at level 2.</div>`;
   s.orders.forEach((o, k) => {
     const ok = S.canFill(s, k);
@@ -689,7 +708,7 @@ function barnHtml() {
   h += `</div><div class="secTitle">Farm journal</div><div class="card statGrid">
     <span>Time farmed</span><b>${fmtTime(s.t)}</b><span>Crops picked</span><b>${fmt(s.stats.harvested)}</b><span>Times watered</span><b>${fmt(s.stats.watered)}</b>
     <span>Animal goods</span><b>${fmt(s.stats.products)}</b><span>Orders filled</span><b>${fmt(s.stats.orders)}</b><span>Coins earned</span><b>${fmt(s.stats.earned)}</b>
-    <span>Visitors welcomed</span><b>${fmt(s.stats.visitors)}</b>
+    <span>Visitors welcomed</span><b>${fmt(s.stats.visitors)}</b><span>Generation</span><b>${s.gen}${s.heir ? ` · 🌰 ${s.heir}` : ''}</b>
     <span>Offline limit</span><b>${fmtTime(S.offlineCap(s))}</b></div>
     <div class="card"><b>Settings</b><div class="rowC" style="margin-top:6px;gap:6px;flex-wrap:wrap">${btn(muted ? '🔇 Sound off' : '🔊 Sound on', 'mute', { cls: 'small' })}${btn('Start a new farm', 'reset', { cls: 'small' })}</div>
     <small class="muted">Saves automatically in this browser. Keys: 1-9 seeds, H harvest all, W water all, S sell, P pause, M mute.</small></div>`;
@@ -740,6 +759,7 @@ document.querySelector('main').addEventListener('click', (e) => {
     case 'cookStop': ok = S.stopCooking(s, +arg); if (ok) s.kitchen.slots[+arg].rep = true; break;
     case 'cook': { const [k, id] = arg.split(':'); ok = S.cook(s, +k, id); break; }
     case 'mute': setMuted(!muted); syncMute(); break;
+    case 'passOn': if (S.canPassOn(s)) passOnModal(); return;
     case 'reset': modal('<h2>Start a new farm?</h2><p>This wipes your farm, coins and achievements in this browser. It can\'t be undone.</p>', [{ label: 'Keep my farm', primary: true }, { label: 'Wipe and restart', fn: () => { localStorage.removeItem(SAVE_KEY); wiping = true; location.reload(); } }]); return;
   }
   if (ok) { if (/sell/.test(a)) { sfx.coin(); bumpCoins(); } else if (!/collect/.test(a)) sfx.buy(); } else sfx.no();
