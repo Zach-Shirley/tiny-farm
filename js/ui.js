@@ -522,7 +522,7 @@ function treeMenu(i) {
   $('modal').querySelectorAll('[data-plant]').forEach(b => b.addEventListener('click', () => { if (S.plantTree(s, i, b.dataset.plant)) { $('modal').hidden = true; leafBurst(); render(true); } }));
 }
 
-const heirBonus = (n) => `+${Math.round(D.HEIR_PRICE * 100 * n)}% prices, +${Math.round(D.HEIR_XP * 100 * n)}% XP, +${Math.round(D.HEIR_GROW * 100 * n)}% growth`;
+const heirBonus = (n) => { const e = S.heirEff(n); return `+${Math.round(D.HEIR_PRICE * 100 * e)}% prices, +${Math.round(D.HEIR_XP * 100 * e)}% XP, +${Math.round(D.HEIR_GROW * 100 * e)}% growth`; };
 function heirHtml() {
   if (!s.proj.festival.done && !s.heir) return '';
   const gain = S.heirGain(s), next = D.HEIR_DIV * Math.pow(gain + 1, 2) - S.genEarned(s);
@@ -538,7 +538,7 @@ function passOnModal() {
   modal(`<h2>Pass the farm on?</h2><p>Generation ${s.gen + 1} starts a fresh farm with <b>🌰 ${after}</b> heirloom seeds: <b>${heirBonus(after)}</b>, for good. The village remembers your family too: you start with ♥ ${S.heirHearts(after)} goodwill.</p>
     <p>The new generation begins on the first day of spring.</p><p><b>You keep:</b> heirloom seeds, achievements, the farm journal, town postcards and gifts from friend towns.<br><b>Starts over:</b> coins, level, land, crops, everything in the barn and kitchen, animals, trees, pots, helpers, shop upgrades (so the offline limit goes back to 2 hours), decor, village projects, fair ribbons and goodwill (♥ ${s.hearts} now).</p>
     <p>To pass the farm on again, the next generation hosts the Harvest Festival again.</p>
-    <p class="muted"><small>Waiting longer earns more seeds: the count grows with the square root of what you earn this generation.</small></p>`,
+    <p class="muted"><small>Waiting longer earns more seeds: the count grows with the square root of what you earn this generation. The first ${D.HEIR_FULL} seeds count in full; after that each new seed adds a little less.</small></p>`,
     [{ label: 'Not yet', primary: true }, { label: `Pass it on (+${gain})`, fn: () => { if (S.passOn(s)) { shownCoins = s.coins; clearTimeout(fishing.timer); fishing.state = 'idle'; layoutKey = ''; panelKey = ''; sfx.level(); save(); render(true); showTab('farm'); } } }]);
 }
 function fairHtml() {
@@ -698,7 +698,7 @@ function kitchenHtml() {
 function barnHtml() {
   const v = S.invValue(s, true), vAll = S.invValue(s, false);
   let h = `<div class="secTitle">Kitchen <small>${S.kitchenOpen(s) ? `${S.stoveCount(s)} stove${S.stoveCount(s) > 1 ? 's' : ''}` : ''}</small></div>` + kitchenHtml();
-  h += `<div class="secTitle">Barn <small>worth ${coinsTxt(vAll)}${s.heir ? ` · 🌰 heirlooms +${Math.round(D.HEIR_PRICE * 100 * s.heir)}% prices` : ''}</small></div>`;
+  h += `<div class="secTitle">Barn <small>worth ${coinsTxt(vAll)}${s.heir ? ` · 🌰 heirlooms +${Math.round(D.HEIR_PRICE * 100 * S.heirEff(s.heir))}% prices` : ''}</small></div>`;
   const items = Object.entries(s.inv).filter(([, n]) => n > 0);
   if (!items.length) h += `<div class="card muted">Empty. Harvested crops and animal goods are stored here.</div>`;
   else {

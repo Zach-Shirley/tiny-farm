@@ -293,6 +293,7 @@ export const RAIN_SLOT = 240, RAIN_CHANCE = 0.45, RAIN_LEN = 60;   // spring/aut
 // Heirlooms earned = floor(sqrt(coins earned this generation / HEIR_DIV)); each one is permanent.
 export const HEIR_DIV = 1e5;
 export const HEIR_PRICE = 0.06, HEIR_XP = 0.08, HEIR_GROW = 0.03;   // per heirloom: sell prices, XP and crop growth
+export const HEIR_FULL = 10;   // the first 10 heirlooms count in full; past that each counts for less (10 + 10·ln(1 + extra/10)), so generations level off instead of racing to zero
 export const HEIR_HEARTS = 3, HEIR_HEARTS_CAP = 60;   // village goodwill: a new generation starts with this many hearts per heirloom
 export const MAX_LEVEL = 30;
 export const XP_NEED = (lvl) => Math.round(18 * Math.pow(lvl, 1.85) + 8 * Math.pow(1.22, lvl));

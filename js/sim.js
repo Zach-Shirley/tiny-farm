@@ -105,13 +105,13 @@ export const greenRows = (s) => s.upg.greenhouse || 0;
 export const underGlass = (s, i) => tileRow(i) < greenRows(s);
 // glass = true: the crop is in a greenhouse row and always grows as if in season
 export function growMult(s, crop, glass = false) {
-  let m = (1 + 0.1 * s.upg.fertilizer) * (1 + D.HEIR_GROW * s.heir);
+  let m = (1 + 0.1 * s.upg.fertilizer) * (1 + D.HEIR_GROW * heirEff(s.heir));
   if (glass || thrives(s, crop)) m *= D.THRIVE_GROW; else if (offSeason(s, crop)) m *= D.OFF_GROW;
   return m;
 }
 export const moistDur = (s) => (D.BASE_MOIST + 60 * s.upg.sprinkler) * (s.proj.well.done ? 2 : 1);
 export const charm = (s) => D.DECOR.reduce((a, d) => a + (s.decor[d.id] ? d.charm : 0), 0);
-export const priceMult = (s) => (1 + D.HEIR_PRICE * s.heir) * (1 + 0.08 * s.upg.market) * (s.proj.stall.done ? 1.15 : 1) * (1 + D.RIBBON_BONUS * Math.min(s.ribbons, D.RIBBON_CAP)) * (1 + D.CHARM_PRICE * charm(s));
+export const priceMult = (s) => (1 + D.HEIR_PRICE * heirEff(s.heir)) * (1 + 0.08 * s.upg.market) * (s.proj.stall.done ? 1.15 : 1) * (1 + D.RIBBON_BONUS * Math.min(s.ribbons, D.RIBBON_CAP)) * (1 + D.CHARM_PRICE * charm(s));
 export function sellPrice(s, id) {
   const c = CROP[id];
   if (c) return Math.round(c.sell * priceMult(s) * (thrives(s, c) ? D.THRIVE_PRICE : 1));
@@ -160,6 +160,8 @@ export function invValue(s, keepOrders = true) {
 
 // ---------- generations ----------
 export const genEarned = (s) => Math.max(0, s.stats.earned - s.genStart);
+// effective heirlooms: full value up to HEIR_FULL, then a gentle taper
+export const heirEff = (n) => n <= D.HEIR_FULL ? n : D.HEIR_FULL + D.HEIR_FULL * Math.log(1 + (n - D.HEIR_FULL) / D.HEIR_FULL);
 export const heirGain = (s) => Math.floor(Math.sqrt(genEarned(s) / D.HEIR_DIV));
 export const heirHearts = (n) => Math.min(D.HEIR_HEARTS_CAP, D.HEIR_HEARTS * n);
 export const canPassOn = (s) => s.proj.festival.done && heirGain(s) >= 1;
@@ -183,7 +185,7 @@ export function passOn(s, nowMs = Date.now()) {
 const emit = (s, e) => { if (s.ev) s.ev.push(e); };
 export function addCoins(s, n) { s.coins += n; if (n > 0) s.stats.earned += n; }
 export function addXp(s, n) {
-  s.xp += n * (1 + D.HEIR_XP * s.heir);
+  s.xp += n * (1 + D.HEIR_XP * heirEff(s.heir));
   while (s.level < D.MAX_LEVEL && s.xp >= xpNeed(s)) {
     s.xp -= xpNeed(s); s.level++;
     const crops = D.CROPS.filter(c => c.lvl === s.level).map(c => c.name);

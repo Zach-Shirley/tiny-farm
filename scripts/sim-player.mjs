@@ -174,7 +174,7 @@ while (s.t < end) {
   if (process.env.TRACE && s.t % 1800 === 0) console.log(hmx(s.t), "L" + s.level, JSON.stringify(s.proj[process.env.TRACE]), "hearts", s.hearts, "pigs", s.animals.pig.n, "bees", s.animals.bee.n, "helpers", s.helpers.map(h => h ? h.seed.slice(0,4) : "-").join(","));
   S.tick(s, 1);
   S.checkAch(s);
-  if (PASSON && s.proj.festival.done) { festAt ??= s.t; if (s.t - festAt >= PASS_WAIT * 60 && S.canPassOn(s)) { const g = S.passOn(s); mark(`PASS ON -> gen ${s.gen}, +${g} heirlooms (${s.heir} total); spring starts at ${hmx(s.t)}`); festAt = null; genT0 = s.t; seen.clear(); } }
+  if (PASSON && s.proj.festival.done) { festAt ??= s.t; if (s.t - festAt >= PASS_WAIT * 60 && S.canPassOn(s)) { const g = S.passOn(s); mark(`PASS ON -> gen ${s.gen}, +${g} heirlooms (${s.heir} total); spring starts at ${hmx(s.t)}`); festAt = null; genT0 = s.t; nextVisit = s.t; seen.clear(); } }
   for (const e of s.ev) {
     if (e.type === 'level' && [2, 3, 5, 8, 10, 12, 14, 16, 18, 20, 25, 30].includes(e.level)) mark('level ' + e.level);
     if (e.type === 'project') mark('PROJECT ' + e.name + (s.gen > 1 ? ` (${hmx(s.t - genT0)} into gen ${s.gen})` : ''));
