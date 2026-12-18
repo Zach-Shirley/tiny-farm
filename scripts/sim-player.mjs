@@ -172,3 +172,5 @@ console.log('decor:', D.DECOR.filter(d => s.decor[d.id]).length + '/' + D.DECOR.
 console.log('ribbons:', s.ribbons, 'golds:', s.stats.golds, 'orders expired:', expired);
 console.log('projects:', D.PROJECTS.map(p => `${p.id}:${s.proj[p.id].done ? 'done' : Math.round(100 * s.proj[p.id].coins / p.coins) + '%c'}`).join(' '));
 console.log('upgrades:', JSON.stringify(s.upg), 'animals:', D.ANIMALS.map(a => a.id + s.animals[a.id].n).join(' '), 'helpers:', s.helpers.map(h => h ? h.lvl : '-').join(''));
+// DUMP=path writes the final state as a save file (for staged tester runs).
+if (process.env.DUMP) { const fs = await import('node:fs'); s.lastSeen = Date.now(); fs.writeFileSync(process.env.DUMP, S.serialize(s)); console.log('wrote', process.env.DUMP); }
