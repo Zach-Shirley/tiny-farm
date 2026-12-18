@@ -102,6 +102,9 @@ const srv = http.createServer((q, r) => {
       await tap('#pondTap');
       pond.caught = (await p.evaluate(() => window.__farm.s.stats.fish)) - f0;
       pond.msg = await p.locator('.fishMsg').innerText();
+      await p.waitForTimeout(250);
+      pond.bitesShown = ((await p.locator('#pondList').innerText()).match(/(\d+) \/ 30 bites/) || [])[1];
+      pond.bitesState = await p.evaluate(() => window.__farm.S.bitesLeft(window.__farm.s));
       await p.screenshot({ path: `${OUT}/${name}-8-pond.png` });
       await p.locator('#pondList [data-act="pot"]').click(); await p.waitForTimeout(200);
       await p.evaluate(() => { const { s, S } = window.__farm; for (let k = 0; k < 60; k++) S.tick(s, 5); });
