@@ -156,16 +156,18 @@ function festivalModal() {
 // ---------- field ----------
 const field = $('field');
 let tileEls = [], tileKeys = [], layoutKey = '';
+let tsKey = '';
 function layoutField() {
-  const key = s.rows + 'x' + s.cols + 'g' + S.greenRows(s) + ':' + innerWidth + 'x' + innerHeight;
-  if (key === layoutKey) return; layoutKey = key;
+  // sized from the field area's real height: it shrinks when Harvest all / Water all or a hint appear, so re-check every render
   const area = $('fieldArea');
   const canCol = s.cols < D.MAX_COLS, canRow = s.rows < D.MAX_ROWS;
   const availW = Math.min(area.clientWidth, 720) - 24 - 22 - 4 * s.cols - (canCol ? 46 : 0) - 8;
   const availH = area.clientHeight - 22 - 4 * s.rows - (canRow ? 44 : 0) - 8;
   const ts = Math.max(36, Math.floor(Math.min(104, availW / s.cols, availH / s.rows)));
-  field.style.setProperty('--ts', ts + 'px');
-  field.style.gridTemplateColumns = `24px repeat(${s.cols}, ${ts}px)`;
+  const tk = ts + ':' + s.cols;
+  if (tk !== tsKey) { tsKey = tk; field.style.setProperty('--ts', ts + 'px'); field.style.gridTemplateColumns = `24px repeat(${s.cols}, ${ts}px)`; }
+  const key = s.rows + 'x' + s.cols + 'g' + S.greenRows(s);
+  if (key === layoutKey) return; layoutKey = key;
   let h = '';
   for (let r = 0; r < s.rows; r++) {
     h += `<div class="rowTag" data-row="${r}"></div>`;
@@ -825,7 +827,7 @@ function render(force = false) {
   if (!started) return;
   renderHud(); renderBadges();
   if (fishing.shy != null && S.seasonNo(s) !== fishing.shy) { fishing.shy = null; fishSet('idle', 'The fish are biting again. Tap <b>Cast</b>!'); }
-  if (ui.tab === 'farm') { renderYard(); layoutField(); renderField(); renderSeeds(); renderFarmBar(); renderHint(); }
+  if (ui.tab === 'farm') { renderYard(); renderFarmBar(); renderHint(); layoutField(); renderField(); renderSeeds(); }
   const now = performance.now();
   if (ui.tab !== 'farm' && (force || now - lastPanel > 500)) {
     lastPanel = now;
