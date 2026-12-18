@@ -289,7 +289,9 @@ function renderSeeds() {
   $('seedStrip').innerHTML = h;
 }
 $('seedStrip').addEventListener('wheel', (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.currentTarget.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
-$('seedStrip').addEventListener('click', (e) => { const b = e.target.closest('[data-seed]'); if (!b) return; ui.seed = b.dataset.seed; seedKey = ''; sfx.click(); renderSeeds(); });
+$('seedStrip').addEventListener('click', (e) => { const b = e.target.closest('[data-seed]'); if (!b) return; ui.seed = b.dataset.seed; seedKey = ''; sfx.click(); renderSeeds();
+  const c = S.CROP[ui.seed], se = D.SEASONS.map(x => x.name);
+  flashHint(S.thrives(s, c) ? `✨ ${c.name} thrives in ${se[S.seasonIdx(s)].toLowerCase()}: grows faster and sells for more.` : S.offSeason(s, c) ? `"slow": ${c.name} is out of season. It grows slowly now; best in ${c.seasons.map(i => se[i].toLowerCase()).join(' and ')}.` : `${c.name}: ${fmtTime(c.grow)} to grow, sells for ${fmt(S.sellPrice(s, c.id))}.`); });
 
 // ---------- yard: decor and visitors at the gate ----------
 let yardKey = '';
@@ -559,6 +561,8 @@ function heirHtml() {
 function passOnModal() {
   const gain = S.heirGain(s), after = s.heir + gain;
   modal(`<h2>Pass the farm on?</h2><p>Generation ${s.gen + 1} starts a fresh farm with <b>🌰 ${after}</b> heirloom seeds: <b>${heirBonus(after)}</b>, for good. The village remembers your family too: you start with ♥ ${S.heirHearts(after)} goodwill.</p>
+    ${(() => { const nw = S.HEIR_CROPS.filter(c => after >= c.heir && s.heir < c.heir), nx = S.HEIR_CROPS.find(c => after < c.heir);
+      return `<p>${nw.length ? `🌰 New heirloom crop: <b>${nw.map(c => c.name).join(', ')}</b>. ` : ''}${nx ? `Next heirloom crop: ${nx.name} at ${nx.heir} seeds.` : ''}</p>`; })()}
     <p>The new generation begins on the first day of spring.</p><p><b>You keep:</b> heirloom seeds, achievements, the farm journal, town postcards and gifts from friend towns.<br><b>Starts over:</b> coins, level, land, crops, everything in the barn and kitchen, animals, trees, pots, helpers, shop upgrades (so the offline limit goes back to 2 hours), decor, village projects, fair ribbons and goodwill (♥ ${s.hearts} now).</p>
     <p>To pass the farm on again, the next generation hosts the Harvest Festival again.</p>
     <p class="muted"><small>Waiting longer earns more seeds: the count grows with the square root of what you earn this generation. The first ${D.HEIR_FULL} seeds count in full; after that each new seed adds a little less.</small></p>`,
@@ -618,7 +622,7 @@ function villageHtml() {
   s.orders.forEach((o, k) => {
     const ok = S.canFill(s, k);
     h += `<div class="card order ${ok ? 'ready' : ''}"><button class="xbtn" data-act="discard" data-arg="${k}" aria-label="Turn down order" title="Turn down (a new one comes later)">✕</button>
-      <div class="who">${o.who}</div><div style="margin:4px 0">${Object.entries(o.items).map(([id, n]) => `<span class="need ${(s.inv[id] || 0) >= n ? 'ok' : 'no'}">${ic(id)} ${Math.min(s.inv[id] || 0, n)}/${n}</span>`).join('')}</div>
+      <div class="who">${o.who}</div><div style="margin:4px 0">${Object.entries(o.items).map(([id, n]) => `<span class="need ${(s.inv[id] || 0) >= n ? 'ok' : 'no'}" title="${nameOf(id)}">${ic(id)} ${Math.min(s.inv[id] || 0, n)}/${n} <small>${nameOf(id)}</small></span>`).join(' ')}</div>
       <div class="rowC"><span class="reward grow1">${coinsTxt(o.coins)} · ♥${o.hearts} · ${o.xp}xp<br><small>leaves in ${fmtTime(D.ORDER_LIFE - (s.t - (o.born ?? s.t)))}</small></span>${btn('Deliver', 'fill', { arg: k, disabled: !ok, cls: ok ? 'primary small' : 'small' })}</div></div>`;
   });
   if (s.level >= 2 && s.orders.length < S.orderSlots(s)) h += `<div class="card muted" style="text-align:center">A new order arrives in ${fmtTime(s.orderTimer)}…</div>`;
@@ -758,10 +762,10 @@ document.querySelector('main').addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]'); if (!b || b.tagName === 'SELECT' || b.type === 'checkbox') return;
   const a = b.dataset.act, arg = b.dataset.arg; let ok = true;
   switch (a) {
-    case 'feed10': ok = S.buyFeed(s, 10) > 0; break;
-    case 'feedFill': ok = S.buyFeed(s, S.feedCap(s)) > 0; break;
+    case 'feed10': { const n = S.buyFeed(s, 10); ok = n > 0; if (ok) toast(`🌾 +${n} feed · bin ${s.feed} / ${S.feedCap(s)}`, 2000); break; }
+    case 'feedFill': { const n = S.buyFeed(s, S.feedCap(s)); ok = n > 0; if (ok) toast(`🌾 Feed bin filled: +${n} feed (${s.feed} / ${S.feedCap(s)})`, 2400); break; }
     case 'mill': ok = S.mill(s, arg, 9999) > 0; break;
-    case 'collectAll': ok = S.collectAll(s) + S.pickAll(s) > 0; if (ok) sfx.cluck(); break;
+    case 'collectAll': { const g = S.collectAll(s), f = S.pickAll(s); ok = g + f > 0; if (ok) { sfx.cluck(); toast(`🧺 Collected ${[g ? `${fmt(g)} animal goods` : '', f ? `${fmt(f)} fruit` : ''].filter(Boolean).join(' and ')}. They're in the Barn.`, 2600); } break; }
     case 'collect': ok = S.collect(s, arg) > 0; if (ok) sfx.cluck(); break;
     case 'buyAnimal': ok = S.buyAnimal(s, arg); break;
     case 'pick': { const n = S.pickTree(s, +arg); ok = n > 0; if (ok) { sfx.harvest?.(); floater('+' + n, e.clientX, e.clientY); } break; }

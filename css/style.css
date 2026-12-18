@@ -270,3 +270,5 @@ main, .hud, .tabs { position: relative; z-index: 2; }
 .heirCrops .hc small { font-size: 11px; }
 .heirCrops .hc.lock svg { filter: grayscale(1) opacity(.45); }
 .festRec { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 2px 10px; margin: 8px 0 4px; font-size: 13px; }
+.order .need { white-space: nowrap; }
+.order .need small { font-weight: 600; color: var(--ink); opacity: .75; font-size: 12px; }

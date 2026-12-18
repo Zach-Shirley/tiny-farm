@@ -23,7 +23,7 @@ export const CROPS = [
   { id: 'turnip',     name: 'Turnip',      shape: 'root',   leaf: '#6fa84a', fruit: '#f1e7f0', fruit2: '#a85a9c', grow: 30,   seed: 2,     sell: 5,      xp: 1,  lvl: 1,  seasons: [0, 2] },
   { id: 'lettuce',    name: 'Lettuce',     shape: 'leafy',  leaf: '#8cc65a', fruit: '#b4dd79', grow: 45,   seed: 4,     sell: 10,     xp: 1,  lvl: 1,  seasons: [0] },
   { id: 'carrot',     name: 'Carrot',      shape: 'root',   leaf: '#5c9c3e', fruit: '#ef8a2f', fruit2: '#d06a1a', grow: 75, seed: 8, sell: 19, xp: 2,  lvl: 2,  seasons: [0, 2] },
-  { id: 'bean',       name: 'Painted Bean', shape: 'bush',  leaf: '#4f9446', fruit: '#c0504a', fruit2: '#f3e6c8', grow: 90, seed: 9, sell: 27, xp: 2, lvl: 2, heir: 5, seasons: [1, 2] },
+  { id: 'bean',       name: 'Painted Bean', shape: 'bush',  leaf: '#4f9446', fruit: '#c0504a', fruit2: '#f3e6c8', grow: 90, seed: 9, sell: 27, xp: 2, lvl: 2, heir: 3, seasons: [1, 2] },
   { id: 'wheat',      name: 'Wheat',       shape: 'stalk',  leaf: '#9cbf5a', fruit: '#e7c25a', grow: 60,   seed: 6,     sell: 14,     xp: 2,  lvl: 3,  seasons: [1, 2] },
   { id: 'potato',     name: 'Potato',      shape: 'root',   leaf: '#4f8f3a', fruit: '#c89a5c', fruit2: '#9c7040', grow: 120, seed: 14, sell: 34, xp: 3, lvl: 3, seasons: [0] },
   { id: 'strawberry', name: 'Strawberry',  shape: 'bush',   leaf: '#4e9a45', fruit: '#e2434b', grow: 150,  seed: 28,    sell: 66,     xp: 4,  lvl: 4,  seasons: [0, 1] },

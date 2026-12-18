@@ -54,6 +54,23 @@ const srv = http.createServer((q, r) => {
         await p.screenshot({ path: `${OUT}/${name}-held.png` });
         if (!r.kitchen.held || errs.length) fail++;
         r.kitchen.errs = errs; await ctx.close(); }
+      // 4. Fill up and Collect everything confirm with a toast; order items are named; tapping a seed explains its badge
+      { const st = champ(); st.animals.chicken.n = 3; st.feed = 0; st.ani = st.ani || {};
+        const { ctx, p, errs } = await open(st, name, vp, touch);
+        await p.evaluate(() => { const { s, S } = window.__farm; s.feed = 30; S.tick(s, 200); window.__toasts = []; new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) window.__toasts.push(n.textContent); }).observe(document.getElementById('toasts'), { childList: true }); });
+        const tap = async (sel) => { for (let i = 0; ; i++) try { const l = p.locator(sel).first(); if (touch) await l.tap({ timeout: 3000 }); else await l.click({ timeout: 3000 }); break; } catch (e) { if (i >= 4) throw e; } await p.waitForTimeout(200); };
+        await tap('#tabs [data-tab="animals"]'); await p.waitForTimeout(700);
+        await tap('[data-act="collectAll"]'); await tap('[data-act="feedFill"]'); await p.waitForTimeout(300);
+        const toasts = await p.evaluate(() => window.__toasts);
+        await tap('#tabs [data-tab="village"]'); await p.waitForTimeout(700);
+        const order = await p.locator('#villageList .card.order .need').first().innerText().catch(() => '');
+        await tap('#tabs [data-tab="farm"]'); await p.waitForTimeout(500);
+        const seeds = await p.evaluate(() => { const { s, S } = window.__farm; const c = S.unlockedCrops(s); return { thr: (c.find(x => S.thrives(s, x)) || {}).id, off: (c.find(x => S.offSeason(s, x)) || {}).id }; });
+        const hints = {};
+        for (const k of ['thr', 'off']) if (seeds[k]) { await tap(`[data-seed="${seeds[k]}"]`); hints[k] = await p.locator('#hint').innerText(); }
+        r.confirm = { collect: toasts.some(x => /Collected/.test(x)), fill: toasts.some(x => /Feed bin filled/.test(x)), order, hints };
+        if (!(r.confirm.collect && r.confirm.fill && /[A-Za-z]/.test(order) && (!seeds.thr || /thrives/.test(hints.thr)) && (!seeds.off || /out of season/.test(hints.off)) && !errs.length)) fail++;
+        r.confirm.errs = errs; await ctx.close(); }
       // 3. Welcome back with an empty feed bin
       { const st = champ(); st.animals.chicken.n = 3; st.feed = 2; st.lastSeen = Date.now() - 3600e3;
         const { ctx, p, errs } = await open(st, name, vp, touch);

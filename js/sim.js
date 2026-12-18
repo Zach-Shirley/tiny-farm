@@ -404,7 +404,17 @@ function ensureFair(s) {
   const si = n % 4, plots = s.rows * s.cols;
   const pool = [];
   for (const c of unlockedCrops(s)) if (c.seasons.includes(si) && c.grow >= 120) pool.push({ id: c.id, q: Math.max(6, Math.round(plots * D.SEASON_LEN / (c.grow / growMult(s, c) / D.WATER_MULT) * 0.035)) });
-  for (const r of unlockedRecipes(s)) if (canProduce(s, r) && Object.keys(r.items).every(it => !PRODUCER[it] || animalInSeason(s, ANIMAL[PRODUCER[it]]))) pool.push({ id: r.id, q: Math.max(2, Math.round(stoveCount(s) * D.SEASON_LEN / r.time * 0.2)) });
+  for (const r of unlockedRecipes(s)) if (canProduce(s, r) && Object.keys(r.items).every(it => !PRODUCER[it] || animalInSeason(s, ANIMAL[PRODUCER[it]]))) {
+    // how many of this dish the farm's animals and trees can supply in one season (plus what's in the barn): gold (3x bronze) must fit
+    let cap = Infinity;
+    for (const [it, k] of Object.entries(r.items)) {
+      const a = PRODUCER[it] && ANIMAL[PRODUCER[it]], T = TREE[it];
+      const per = a ? s.animals[a.id].n * D.SEASON_LEN / a.every : T ? (treeInSeason(s, it) ? grownTrees(s, it) * T.yield * D.SEASON_LEN / T.every : 0) : Infinity;
+      cap = Math.min(cap, Math.floor(((s.inv[it] || 0) + per) / k));
+    }
+    const q = Math.min(Math.max(2, Math.round(stoveCount(s) * D.SEASON_LEN / r.time * 0.2)), Math.floor(cap / 3));
+    if (q >= 1) pool.push({ id: r.id, q });
+  }
   if (!pool.length) for (const c of unlockedCrops(s)) pool.push({ id: c.id, q: 6 });
   const pick = pool[Math.floor(rand(s) * pool.length)];
   s.fair = { n, item: pick.id, tiers: [pick.q, pick.q * 2, pick.q * 3], given: 0, got: 0 };
