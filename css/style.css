@@ -240,3 +240,24 @@ main, .hud, .tabs { position: relative; z-index: 2; }
 .treeMenu { max-height: 55vh; overflow: auto; }
 @keyframes treebob { 50% { transform: rotate(1.5deg); } }
 @media (prefers-reduced-motion: reduce) { .tree.ripe .tart svg { animation: none; } }
+/* pond */
+.pondCard { padding: 8px; }
+.pondBtn { display: block; width: 100%; max-width: 520px; margin: 0 auto; padding: 0; border: 2px solid var(--ink); border-radius: 12px; overflow: hidden; background: none; cursor: pointer; touch-action: manipulation; }
+.pondSvg { display: block; width: 100%; height: auto; aspect-ratio: 200 / 110; }
+.pondSvg .float { animation: bobF 1.6s ease-in-out infinite; }
+.pondSvg .dip { animation: dipF .25s ease-in-out infinite alternate; }
+.pondSvg .ripple { animation: rip .6s ease-out infinite; transform-origin: 104px 72px; }
+@keyframes bobF { 50% { transform: translateY(1.5px); } }
+@keyframes dipF { to { transform: translateY(3px); } }
+@keyframes rip { from { transform: scale(.4); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
+.fishMsg { font-size: 14px; min-height: 2.6em; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.fishMsg .ic { width: 26px; height: 26px; }
+#castBtn { min-width: 96px; }
+.btn.pulse { animation: pulseB .5s ease-in-out infinite alternate; }
+@keyframes pulseB { to { transform: scale(1.08); } }
+.fishGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.fishCard { background: var(--card); border: 2px solid var(--ink); border-radius: 12px; padding: 4px 8px; display: grid; grid-template-columns: 40px 1fr; column-gap: 6px; align-items: center; }
+.fishCard .art { grid-row: span 2; }
+.fishCard small { font-size: 11px; }
+.fishCard.unseen .art { filter: grayscale(.8) opacity(.6); }
+@media (prefers-reduced-motion: reduce) { .pondSvg .float, .pondSvg .dip, .pondSvg .ripple, .btn.pulse { animation: none; } }

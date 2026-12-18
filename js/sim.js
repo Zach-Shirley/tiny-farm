@@ -8,6 +8,7 @@ export const PROJECT = Object.fromEntries(D.PROJECTS.map(p => [p.id, p]));
 export const RECIPE = Object.fromEntries(D.RECIPES.map(r => [r.id, r]));
 export const UPG = Object.fromEntries(D.UPGRADES.map(u => [u.id, u]));
 export const TREE = Object.fromEntries(D.TREES.map(t => [t.id, t]));
+export const FISH = Object.fromEntries(D.FISH.map(f => [f.id, f]));
 const TILES = D.MAX_ROWS * D.MAX_COLS;
 
 export function newState(nowMs = Date.now()) {
@@ -31,8 +32,9 @@ export function newState(nowMs = Date.now()) {
     fair: null, ribbons: 0,
     kitchen: { slots: [{ r: null, left: 0, rep: true }] },
     decor: {}, visitors: [], visitTimer: 90, cards: {},
+    pond: { pots: 0, held: {}, timer: 0, rodSeason: -1, rodN: 0 },
     orchard: { plots: 1, trees: Array.from({ length: D.TREE_PLOTS }, () => null) },
-    stats: { fruit: 0, treesGrown: {}, harvestSeasons: 0, visitors: 0, missed: 0, gifts: 0, harvested: 0, watered: 0, planted: 0, earned: 0, orders: 0, products: 0, cooked: 0, golds: 0, seasons: 0, grown: {}, bestAway: 0, winterThrive: 0 },
+    stats: { fish: 0, fishKinds: {}, fruit: 0, treesGrown: {}, harvestSeasons: 0, visitors: 0, missed: 0, gifts: 0, harvested: 0, watered: 0, planted: 0, earned: 0, orders: 0, products: 0, cooked: 0, golds: 0, seasons: 0, grown: {}, bestAway: 0, winterThrive: 0 },
     ach: {},
     tut: 0,
     lastSeen: nowMs,
@@ -75,6 +77,8 @@ export function load(json, nowMs = Date.now()) {
   if (!Array.isArray(o.orchard.trees)) o.orchard.trees = [];
   o.orchard.trees = Array.from({ length: D.TREE_PLOTS }, (_, i) => { const tr = o.orchard.trees[i]; return tr && typeof tr === 'object' && TREE[tr.k] ? fill(tr, { k: tr.k, age: 0, store: 0, timer: 0 }) : null; });
   o.orchard.plots = Math.max(1, Math.min(D.TREE_PLOTS, o.orchard.plots | 0));
+  o.pond.pots = Math.max(0, Math.min(D.POTS, o.pond.pots | 0));
+  for (const k of Object.keys(o.pond.held)) if (!FISH[k] || !(o.pond.held[k] > 0)) delete o.pond.held[k];
   if (!Array.isArray(o.visitors)) o.visitors = [];
   o.visitors = o.visitors.filter(v => v && D.TOWNS.some(t => t.id === v.town) && (!v.want || CROP[v.want] || D.PRODUCTS[v.want]));
   o.ev = [];
@@ -393,6 +397,49 @@ export function deliverFair(s) {
   return give;
 }
 
+// ---------- pond ----------
+export const pondOpen = (s) => s.level >= D.FISH_LVL;
+export const fishPool = (s) => D.FISH.filter(f => f.lvl <= s.level && f.seasons.includes(seasonIdx(s)));
+export const potsHeld = (s) => Object.values(s.pond.held).reduce((a, b) => a + b, 0);
+export const potCap = (s) => s.pond.pots * D.POT_HOLD;
+function pickFish(s) {
+  const pool = fishPool(s); if (!pool.length) return null;
+  let r = rand(s) * pool.reduce((a, f) => a + f.w, 0), k = 0;
+  for (; k < pool.length - 1; k++) { r -= pool[k].w; if (r <= 0) break; }
+  return pool[k].id;
+}
+function landFish(s, id) {
+  s.inv[id] = (s.inv[id] || 0) + 1; s.stats.fish++; s.stats.fishKinds[id] = (s.stats.fishKinds[id] || 0) + 1;
+  addXp(s, D.PRODUCTS[id].xp);
+}
+// the rod: call when the player reels in on time; returns the fish caught
+export const bitesLeft = (s) => s.pond.rodSeason === seasonNo(s) ? Math.max(0, D.ROD_CAP - s.pond.rodN) : D.ROD_CAP;
+export function reelIn(s) {
+  if (!pondOpen(s) || bitesLeft(s) <= 0) return null;
+  if (s.pond.rodSeason !== seasonNo(s)) { s.pond.rodSeason = seasonNo(s); s.pond.rodN = 0; }
+  s.pond.rodN++;
+  const id = rand(s) < D.KOI_CHANCE ? 'koi' : pickFish(s); if (!id) return null;
+  landFish(s, id); emit(s, { type: 'fish', id });
+  return id;
+}
+export function buyPot(s) {
+  const k = s.pond.pots; if (!pondOpen(s) || k >= D.POTS || s.level < D.POT_LVL[k] || s.coins < D.POT_COST[k]) return false;
+  s.coins -= D.POT_COST[k]; s.pond.pots++; return true;
+}
+export function emptyPots(s) {
+  let n = 0;
+  for (const [id, c] of Object.entries(s.pond.held)) { for (let i = 0; i < c; i++) landFish(s, id); n += c; }
+  s.pond.held = {}; return n;
+}
+function pondTick(s, dt) {
+  if (!s.pond.pots) return;
+  s.pond.timer += dt;
+  while (s.pond.timer >= D.POT_EVERY) {
+    s.pond.timer -= D.POT_EVERY;
+    for (let p = 0; p < s.pond.pots && potsHeld(s) < potCap(s); p++) { const id = pickFish(s); if (id) s.pond.held[id] = (s.pond.held[id] || 0) + 1; }
+  }
+}
+
 // ---------- orchard ----------
 export const orchardOpen = (s) => s.level >= D.ORCHARD_LVL;
 export const treeGrown = (tr) => !!tr && tr.age >= TREE[tr.k].grow;
@@ -601,6 +648,7 @@ export function tick(s, dt) {
   }
   kitchenTick(s, dt);
   orchardTick(s, dt);
+  pondTick(s, dt);
   // animals
   for (const a of D.ANIMALS) {
     const st = s.animals[a.id]; if (!st.n) continue;
@@ -632,7 +680,7 @@ export function catchUp(s, seconds) {
   const cap = offlineCap(s), secs = Math.max(0, Math.min(seconds, cap));
   awayNow = true;
   for (const v of s.visitors) v.away = true;   // whoever is already at the gate waits longer too
-  const b = { fruit: fruitWaiting(s), visitors: s.stats.visitors, missed: s.stats.missed, gifts: s.stats.gifts, coins: s.coins, harvested: s.stats.harvested, products: animalStore(s), level: s.level, t: s.t };
+  const b = { fish: potsHeld(s), fruit: fruitWaiting(s), visitors: s.stats.visitors, missed: s.stats.missed, gifts: s.stats.gifts, coins: s.coins, harvested: s.stats.harvested, products: animalStore(s), level: s.level, t: s.t };
   const evSave = s.ev; s.ev = [];
   let left = secs;
   while (left > 0) { const d = Math.min(5, left); tick(s, d); left -= d; }
@@ -642,7 +690,7 @@ export function catchUp(s, seconds) {
   s.ev = evSave; for (const e of levelEv) emit(s, e);
   s.stats.bestAway = Math.max(s.stats.bestAway, seconds);
   return { away: seconds, simulated: secs, capped: seconds > cap, coins: s.coins - b.coins, harvested: s.stats.harvested - b.harvested,
-    products: animalStore(s) - b.products, fruit: fruitWaiting(s) - b.fruit, visitorsCame: came, visitorsWaiting: s.visitors.length, visitorsMissed: s.stats.missed - b.missed, gifts: s.stats.gifts - b.gifts, levels: s.level - b.level, seasons: Math.floor(s.t / D.SEASON_LEN) - Math.floor(b.t / D.SEASON_LEN) };
+    products: animalStore(s) - b.products, fruit: fruitWaiting(s) - b.fruit, fish: potsHeld(s) - b.fish, visitorsCame: came, visitorsWaiting: s.visitors.length, visitorsMissed: s.stats.missed - b.missed, gifts: s.stats.gifts - b.gifts, levels: s.level - b.level, seasons: Math.floor(s.t / D.SEASON_LEN) - Math.floor(b.t / D.SEASON_LEN) };
 }
 const animalStore = (s) => D.ANIMALS.reduce((a, x) => a + s.animals[x.id].store, 0);
 
@@ -666,6 +714,8 @@ const ACH_TEST = {
   visitor1: s => s.stats.visitors >= 1, visitor50: s => s.stats.visitors >= 50,
   friend1: s => friendTowns(s).length >= 1, friend6: s => friendTowns(s).length >= 6,
   cards6: s => Object.keys(s.cards).length >= 6, cardsAll: s => D.TOWNS.every(t => s.cards[t.id]),
+  fish1: s => s.stats.fish >= 1, fish100: s => s.stats.fish >= 100, koi: s => (s.stats.fishKinds.koi || 0) > 0,
+  allFish: s => D.FISH.every(f => s.stats.fishKinds[f.id]), pots6: s => s.pond.pots >= D.POTS,
   fruit1: s => s.stats.fruit >= 1, fruit500: s => s.stats.fruit >= 500, grove: s => grownTrees(s) >= D.TREE_PLOTS,
   allTrees: s => D.TREES.every(t => s.stats.treesGrown[t.id]),
   chef1: s => s.stats.cooked >= 1, chef100: s => s.stats.cooked >= 100,

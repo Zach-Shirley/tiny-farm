@@ -128,12 +128,20 @@ const PRODUCT_ART = {
   cider: `<path d="M34 30 L66 30 L62 84 L38 84Z" ${st('#f2efe6')}/><path d="M36 44 L64 44 L61 82 L39 82Z" ${st('#e0a040', 2.5)}/><circle cx="46" cy="58" r="2" fill="#fff3c4"/><circle cx="54" cy="68" r="2" fill="#fff3c4"/><circle cx="68" cy="34" r="9" ${st('#e0473f', 2.5)}/>`,
   tart: `<path d="M16 58 L84 58 L78 76 L22 76Z" ${st('#d99a52')}/><ellipse cx="50" cy="58" rx="34" ry="9" ${st('#b3203a', 2.5)}/>${[[36, 55], [50, 53], [64, 56], [43, 61], [58, 61]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4.5" ${st('#d43a52', 1.5)}/>`).join('')}`,
   cobbler: `<path d="M18 52 L82 52 L76 80 L24 80Z" ${st('#c98a4a')}/><path d="M18 52 Q26 40 36 50 Q44 38 54 50 Q62 38 72 50 Q78 42 82 52" ${st('#f2d29a', 2.5)}/><circle cx="34" cy="62" r="5" ${st('#f4a261', 2)}/><circle cx="52" cy="66" r="5" ${st('#f4a261', 2)}/><circle cx="66" cy="60" r="5" ${st('#f4a261', 2)}/>`,
+  stew: `<path d="M16 50 L84 50 Q82 80 50 82 Q18 80 16 50Z" ${st('#8a6a4a')}/><ellipse cx="50" cy="50" rx="34" ry="8" ${st('#e8c07a', 2.5)}/><circle cx="40" cy="50" r="4" fill="#c89a5c"/><path d="M54 48 q6 -4 12 0 q-6 4 -12 0Z" fill="#9bb35a"/><path d="M40 40 q4 -8 0 -14 M56 40 q4 -8 0 -14" stroke="#c9b9a0" stroke-width="2.5" fill="none"/>`,
+  fishpie: `<ellipse cx="50" cy="62" rx="34" ry="16" ${st('#d99a52')}/><ellipse cx="50" cy="56" rx="30" ry="12" ${st('#f2d29a', 2.5)}/><path d="M36 56 q10 -10 22 0 q-10 8 -22 0Z M58 56 l8 -6 0 12Z" ${st('#e8b46a', 2)}/><circle cx="41" cy="55" r="1.8" fill="${INK}"/>`,
+  grilled: `<ellipse cx="50" cy="62" rx="36" ry="14" ${st('#f2efe6')}/><path d="M26 58 Q48 42 70 58 Q48 72 26 58Z" ${st('#e8836a')}/><path d="M70 58 l10 -8 0 16Z" ${st('#e8836a', 2.5)}/><path d="M38 52 l-4 12 M48 50 l-4 14 M58 52 l-4 12" stroke="#a8503a" stroke-width="2.5"/><circle cx="32" cy="57" r="2" fill="${INK}"/>`,
   coin: `<circle cx="50" cy="50" r="30" ${st('#f4c542')}/><circle cx="50" cy="50" r="20" fill="none" stroke="#c99a1e" stroke-width="3"/><path d="M50 38 L50 62" stroke="#c99a1e" stroke-width="5"/>`,
   heart: `<path d="M50 80 Q18 58 22 38 Q28 20 50 34 Q72 20 78 38 Q82 58 50 80Z" ${st('#e8606a')}/><path d="M32 38 q4 -8 10 -6" stroke="#ffd0d4" stroke-width="3" fill="none"/>`,
   feed: `<path d="M30 34 L70 34 L76 84 L24 84Z" ${st('#d9b77a')}/><path d="M30 34 Q50 24 70 34" ${st('#c79c56')}/><text x="50" y="68" font-size="18" text-anchor="middle" fill="${INK}" font-family="inherit">FEED</text>`,
 };
+export function fishArt(col, belly = '#fffaf0') {
+  return `<path d="M16 52 Q40 26 68 46 L86 32 L84 52 L86 72 L68 58 Q40 78 16 52Z" ${st(col)}/><path d="M22 54 Q42 66 64 56" stroke="${belly}" stroke-width="4" fill="none" opacity=".7"/><path d="M42 40 q8 -8 14 -2" ${st(col, 2.5)}/><circle cx="28" cy="48" r="3" fill="${INK}"/><path d="M50 46 q4 6 0 12" stroke="${INK}" stroke-width="2" fill="none" opacity=".6"/>`;
+}
+const FISH_COL = { perch: '#9bb35a', trout: '#b98a6a', carp: '#c9a040', catfish: '#7a6a5a', pike: '#6f8f5a', salmon: '#e8836a', eel: '#4f5f6a', koi: '#f2b134' };
 export function itemIcon(id) {
   if (PRODUCT_ART[id]) return PRODUCT_ART[id];
+  if (FISH_COL[id]) return fishArt(FISH_COL[id], id === 'koi' ? '#fff3c4' : '#fffaf0');
   const c = CROP[id]; if (!c) return '';
   // ripe crop pulled up: shift up a little so it centres in the icon
   return `<g transform="translate(0 -10)">${crop(id, 3, 3)}</g>`;
@@ -187,5 +195,24 @@ export function treeArt(k, fruitCol, stage, fruit = 0, bare = false) {
   else h += `<g ${st(leaf)}><circle cx="${50 - r * 0.55}" cy="${cy + 4}" r="${r * 0.62}"/><circle cx="${50 + r * 0.55}" cy="${cy + 4}" r="${r * 0.62}"/><circle cx="50" cy="${cy - r * 0.35}" r="${r * 0.7}"/></g><circle cx="50" cy="${cy}" r="${r * 0.55}" fill="${leaf}"/>`;
   const spots = [[34, -4], [62, -8], [48, 8], [40, 14], [60, 10], [50, -16], [28, 8], [70, 4], [44, -12]];
   for (let n = 0; n < Math.min(fruit, 9); n++) { const [x, dy] = spots[n]; h += `<circle cx="${x}" cy="${cy + dy}" r="5.5" ${st(fruitCol, 2)}/>`; }
+  return h;
+}
+
+// The pond scene. state: idle | wait | bite | caught | miss
+export function pondScene(state, season = 0) {
+  const water = season === 3 ? '#9cc4d4' : '#6fb2d0';
+  let h = `<rect x="0" y="0" width="200" height="110" fill="${season === 3 ? '#eef3f6' : '#bfe0a0'}"/>
+    <ellipse cx="100" cy="66" rx="88" ry="36" ${st(water)}/><ellipse cx="100" cy="66" rx="70" ry="26" fill="#86c2dc" opacity=".5"/>
+    <path d="M20 52 l0 -22 M26 54 l2 -26 M14 56 l-2 -18" stroke="#5c8c3e" stroke-width="3"/><ellipse cx="26" cy="27" rx="2.5" ry="6" fill="#8a5a3a"/><ellipse cx="13" cy="37" rx="2.5" ry="6" fill="#8a5a3a"/>
+    <path d="M178 58 l2 -20 M172 60 l-2 -16" stroke="#5c8c3e" stroke-width="3"/>
+    <path d="M140 96 L196 96 L196 104 L140 104Z" ${st('#b07a4a', 2.5)}/><path d="M148 104 l0 6 M186 104 l0 6" stroke="${INK}" stroke-width="3"/>
+    <path d="M168 96 Q150 30 104 ${state === 'bite' ? 70 : 62}" stroke="${INK}" stroke-width="1.5" fill="none" opacity="${state === 'wait' || state === 'bite' ? .8 : 0}"/>
+    <path d="M170 96 L156 40" stroke="#8a5a3a" stroke-width="4" stroke-linecap="round"/>`;
+  if (state === 'wait' || state === 'bite') {
+    const y = state === 'bite' ? 70 : 62;
+    h += `<g class="${state === 'bite' ? 'dip' : 'float'}"><circle cx="104" cy="${y}" r="5" ${st('#e0473f', 2)}/><path d="M99 ${y} l10 0" stroke="#fff" stroke-width="2"/></g>`;
+    if (state === 'bite') h += `<ellipse cx="104" cy="72" rx="14" ry="4" fill="none" stroke="#fff" stroke-width="2" class="ripple"/><text x="104" y="48" text-anchor="middle" font-size="22" font-weight="700" fill="#e0473f" stroke="${INK}" stroke-width="1">!</text>`;
+    else h += `<ellipse cx="104" cy="64" rx="9" ry="2.5" fill="none" stroke="#fff" stroke-width="1.5" opacity=".7"/>`;
+  }
   return h;
 }

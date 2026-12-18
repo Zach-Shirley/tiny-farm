@@ -15,6 +15,8 @@ const seen = new Set();
 let lastLevel = 1, expired = 0; const missedBy = {};
 
 const GLASS = !process.env.NOGLASS;
+const POND = !process.env.NOPOND;     // NOPOND=1: no crab pots (the v1.9 bot)
+const ROD = +(process.env.ROD || 0);   // ROD=n: also fish with the rod for n seconds out of every minute of active play (85% reeled in)
 const ORCH = !process.env.NOORCH;     // NOORCH=1: ignore the orchard (the v1.8 bot)
 const DECOR = !process.env.NODECOR;    // NODECOR=1: ignore decor and visitors (the v1.4 bot)
 const DECOR_W = +(process.env.DECOR_W || 2);   // how much dearer decor looks than its price when choosing what to buy   // NOGLASS=1 reproduces the v1.3 bot, which ignored greenhouses
@@ -64,6 +66,7 @@ function purchases() {
   for (const u of D.UPGRADES) if (s.upg[u.id] < u.max && s.level >= u.lvl) add(S.upgCost(s, u.id) * (u.id === 'farmhouse' && profile !== 'idle' ? 3 : u.id === 'greenhouse' && process.env.GLASSFIRST ? 0.25 : 1), () => S.buyUpgrade(s, u.id), u.id);
   for (const a of D.ANIMALS) if (s.level >= a.lvl && s.animals[a.id].n < S.homeCap(s, a.id)) add(S.animalCost(s, a.id) * (projKeep(a.product) > 0 ? 0.3 : 1.2), () => S.buyAnimal(s, a.id), a.id);
   if (DECOR) for (const d of D.DECOR) if (!s.decor[d.id] && s.level >= d.lvl) add(d.cost * DECOR_W, () => S.buyDecor(s, d.id), 'decor');
+  if (POND && S.pondOpen(s) && s.pond.pots < D.POTS && s.level >= D.POT_LVL[s.pond.pots]) add(D.POT_COST[s.pond.pots], () => S.buyPot(s), 'pot');
   if (ORCH && S.orchardOpen(s)) {
     const rate = (k) => S.TREE[k].yield * D.PRODUCTS[k].sell / S.TREE[k].every * S.TREE[k].seasons.length / 4;
     const avail = D.TREES.filter(T => T.lvl <= s.level).sort((a, b) => rate(b.id) - rate(a.id));
@@ -87,6 +90,7 @@ function visit() {
   else for (let i = 0; i < s.tiles.length && taps > 0; i++) if (S.harvest(s, i)) taps--;
   S.collectAll(s);
   if (ORCH) S.pickAll(s);
+  if (POND) S.emptyPots(s);
   // orders: fill what we can; turn down any that has sat for 20 minutes
   for (let k = s.orders.length - 1; k >= 0; k--) {
     S.fillOrder(s, k);   // no turning down: the board's own expiry has to keep it moving
@@ -156,8 +160,10 @@ function visit() {
 
 const hmx = (t) => `${Math.floor(t / 3600)}h${String(Math.floor(t % 3600 / 60)).padStart(2, "0")}`;
 const end = hours * 3600;
-let nextVisit = 0;
+let nextVisit = 0, nextCast = 0, rs = 7;
+const rand01 = () => (rs = (rs * 16807) % 2147483647) / 2147483647;
 while (s.t < end) {
+  if (ROD && S.pondOpen(s) && s.t >= nextCast && !(profile === 'mixed' && s.t > 1200) && profile !== 'idle') { if (s.t % 60 < ROD) { if (rand01() < 0.85) S.reelIn(s); } nextCast = s.t + Math.round((D.BITE_MIN + D.BITE_MAX) / 2 + 1.5); }
   if (s.t >= nextVisit) { visit(); nextVisit = s.t + (profile === 'mixed' && s.t > 1200 ? 900 : P.every); }
   if (process.env.TRACE && s.t % 1800 === 0) console.log(hmx(s.t), "L" + s.level, JSON.stringify(s.proj[process.env.TRACE]), "hearts", s.hearts, "pigs", s.animals.pig.n, "bees", s.animals.bee.n, "helpers", s.helpers.map(h => h ? h.seed.slice(0,4) : "-").join(","));
   S.tick(s, 1);
@@ -185,6 +191,7 @@ for (const [t, w] of log) if (!w.startsWith('ach') || process.argv.includes('--a
 console.log('friend towns:', S.friendTowns(s).length, 'gift coins/season:', S.fmt(S.giftValue(s) * S.friendTowns(s).length), 'gifts:', s.stats.gifts, 'missed visitors:', s.stats.missed, JSON.stringify(missedBy));
 console.log('decor:', D.DECOR.filter(d => s.decor[d.id]).length + '/' + D.DECOR.length, 'charm:', S.charm(s), 'visitors served:', s.stats.visitors, 'postcards:', Object.keys(s.cards).length + '/' + D.TOWNS.length);
 console.log('orchard:', s.orchard.plots + ' plots', s.orchard.trees.map(tr => tr ? tr.k : '-').join(','), 'fruit picked:', s.stats.fruit);
+console.log('pond:', s.pond.pots + ' pots', 'fish caught:', s.stats.fish, JSON.stringify(s.stats.fishKinds));
 console.log('ribbons:', s.ribbons, 'golds:', s.stats.golds, 'orders expired:', expired);
 console.log('projects:', D.PROJECTS.map(p => `${p.id}:${s.proj[p.id].done ? 'done' : Math.round(100 * s.proj[p.id].coins / p.coins) + '%c'}`).join(' '));
 console.log('upgrades:', JSON.stringify(s.upg), 'animals:', D.ANIMALS.map(a => a.id + s.animals[a.id].n).join(' '), 'helpers:', s.helpers.map(h => h ? h.lvl : '-').join(''));

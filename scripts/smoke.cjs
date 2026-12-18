@@ -91,8 +91,29 @@ const srv = http.createServer((q, r) => {
       await p.screenshot({ path: `${OUT}/${name}-7-barn.png`, fullPage: true });
       orch.idleCards = await p.evaluate(() => document.querySelectorAll('#barnList .recipes').length);
       await p.click('[data-tab="farm"]'); await p.waitForTimeout(300);
+      // pond: tap too soon, then wait for the bite and reel in; set a crab pot and let it catch
+      const pond = {};
+      await p.click('[data-tab="pond"]'); await p.waitForTimeout(400);
+      await tap('#castBtn'); await p.waitForTimeout(300); await tap('#castBtn');
+      pond.early = await p.locator('.fishMsg').innerText();
+      const f0 = await p.evaluate(() => window.__farm.s.stats.fish);
+      await tap('#castBtn');
+      await p.waitForFunction(() => document.getElementById('castBtn').textContent === 'Reel in!', null, { timeout: 12000 });
+      await tap('#pondTap');
+      pond.caught = (await p.evaluate(() => window.__farm.s.stats.fish)) - f0;
+      pond.msg = await p.locator('.fishMsg').innerText();
+      await p.screenshot({ path: `${OUT}/${name}-8-pond.png` });
+      await p.locator('#pondList [data-act="pot"]').click(); await p.waitForTimeout(200);
+      await p.evaluate(() => { const { s, S } = window.__farm; for (let k = 0; k < 60; k++) S.tick(s, 5); });
+      await p.waitForTimeout(700);
+      await p.locator('#pondList [data-act="emptyPots"]').click(); await p.waitForTimeout(200);
+      pond.pots = await p.evaluate(() => window.__farm.s.pond.pots);
+      pond.afterPots = (await p.evaluate(() => window.__farm.s.stats.fish)) - f0;
+      pond.scrollW = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+      await p.screenshot({ path: `${OUT}/${name}-9-pondlist.png`, fullPage: true });
+      await p.click('[data-tab="farm"]'); await p.waitForTimeout(300);
       const stages = await p.evaluate(() => [...document.querySelectorAll('.tile.sway')].length + ' swaying, ' + document.querySelectorAll('.tile svg.pl').length + ' plants');
-      res[name] = { orch, wx, stages, yard, gate, fair, st1, coinsAfterSell, pauseFroze: pausedT === stillT, savedCoins: before, reloadedCoins: after, scrollW: sw, errs };
+      res[name] = { pond, orch, wx, stages, yard, gate, fair, st1, coinsAfterSell, pauseFroze: pausedT === stillT, savedCoins: before, reloadedCoins: after, scrollW: sw, errs };
       await ctx.close();
     }
   } catch (e) { res.error = e.stack; }

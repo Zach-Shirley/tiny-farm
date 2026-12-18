@@ -71,6 +71,18 @@ export const PRODUCTS = {
   cider:   { name: 'Apple Cider',    sell: 620,  xp: 10 },
   tart:    { name: 'Cherry Tart',    sell: 1050, xp: 16 },
   cobbler: { name: 'Peach Cobbler',  sell: 2500, xp: 30 },
+  // pond fish and fish dishes
+  perch:   { name: 'Perch',      sell: 22,   xp: 1 },
+  trout:   { name: 'Trout',      sell: 45,   xp: 2 },
+  carp:    { name: 'Carp',       sell: 80,   xp: 2 },
+  catfish: { name: 'Catfish',    sell: 160,  xp: 3 },
+  pike:    { name: 'Pike',       sell: 300,  xp: 4 },
+  salmon:  { name: 'Salmon',     sell: 600,  xp: 6 },
+  eel:     { name: 'Eel',        sell: 1000, xp: 8 },
+  koi:     { name: 'Golden Koi', sell: 3000, xp: 15 },
+  stew:    { name: 'Fish Stew',  sell: 200,  xp: 5 },
+  fishpie: { name: 'Fish Pie',   sell: 420,  xp: 9 },
+  grilled: { name: 'Grilled Salmon', sell: 2000, xp: 24 },
 };
 // Kitchen recipes: ingredients are used when cooking starts; the dish goes to the barn when done.
 export const KITCHEN_LVL = 8;
@@ -86,6 +98,9 @@ export const RECIPES = [
   { id: 'cider',   lvl: 10, time: 240, items: { apple: 4 } },
   { id: 'tart',    lvl: 12, time: 360, items: { cherry: 3, wheat: 2, egg: 2 } },
   { id: 'cobbler', lvl: 17, time: 480, items: { peach: 2, honey: 1, wheat: 2 } },
+  { id: 'stew',    lvl: 8,  time: 150, items: { perch: 3, potato: 2 } },
+  { id: 'fishpie', lvl: 11, time: 300, items: { trout: 2, potato: 2, milk: 1 } },
+  { id: 'grilled', lvl: 16, time: 300, items: { salmon: 1, garlic: 2 } },
 ];
 export const STORE_PER_ANIMAL = 6;   // products an animal can hold before it stops producing
 export const FEED_PRICE = 3;
@@ -106,6 +121,25 @@ export const TREES = [
   { id: 'peach',  name: 'Peach',  lvl: 16, cost: 70000,  grow: 1500, every: 300, yield: 3, seasons: [1],    fruit: '#f4a261' },
   { id: 'plum',   name: 'Plum',   lvl: 19, cost: 220000, grow: 1800, every: 360, yield: 3, seasons: [2, 0], fruit: '#6b3fa0' },
 ];
+
+// Pond: cast a line and reel in when the float dips (a hands-on extra), or set crab pots that catch slowly while you're away.
+// What bites depends on your level and the season; a golden koi is a rare treat.
+export const FISH_LVL = 5;
+export const FISH = [
+  { id: 'perch',   lvl: 5,  w: 5,   seasons: [0, 1, 2, 3], col: '#9bb35a' },
+  { id: 'trout',   lvl: 5,  w: 3,   seasons: [0, 2],       col: '#b98a6a' },
+  { id: 'carp',    lvl: 7,  w: 3,   seasons: [1],          col: '#c9a040' },
+  { id: 'catfish', lvl: 10, w: 2,   seasons: [1, 2],       col: '#7a6a5a' },
+  { id: 'pike',    lvl: 12, w: 2.5, seasons: [3],          col: '#6f8f5a' },
+  { id: 'salmon',  lvl: 15, w: 1.5, seasons: [2],          col: '#e8836a' },
+  { id: 'eel',     lvl: 18, w: 1,   seasons: [3, 0],       col: '#4f5f6a' },
+];
+export const KOI_CHANCE = 0.005;                // per rod catch
+export const ROD_CAP = 30;                      // rod bites per season before the fish get shy
+export const BITE_MIN = 3, BITE_MAX = 8;       // seconds before a bite (real time, rod only)
+export const BITE_WINDOW = 1.1;                  // seconds you have to reel in
+export const POTS = 6, POT_COST = [600, 2500, 9000, 30000, 100000, 300000], POT_LVL = [6, 7, 9, 11, 13, 15];
+export const POT_EVERY = 120, POT_HOLD = 4;      // each pot catches a fish every 2 minutes and holds up to 4
 
 export const UPGRADES = [
   { id: 'basket',     name: 'Wicker Basket',    desc: 'Adds a "Harvest all" button.',               base: 90,   grow: 1,   max: 1,  lvl: 1 },
@@ -184,6 +218,11 @@ export const ACHIEVEMENTS = [
   { id: 'friend1',      name: 'Pen Friend',        desc: 'Make a friend town (8 postcards from it).' },
   { id: 'friend6',      name: 'Well Connected',    desc: 'Have 6 friend towns.' },
   { id: 'cardsAll',     name: 'Postcard Wall',     desc: 'Collect a postcard from every town.' },
+  { id: 'fish1',        name: 'First Bite',        desc: 'Catch a fish.' },
+  { id: 'fish100',      name: 'Old Salt',          desc: 'Catch 100 fish.' },
+  { id: 'allFish',      name: 'Full Creel',        desc: 'Catch every kind of fish in the pond.' },
+  { id: 'koi',          name: 'Golden Koi',        desc: 'Reel in a golden koi.' },
+  { id: 'pots6',        name: 'Pot Line',          desc: 'Set all six crab pots.' },
   { id: 'fruit1',       name: 'First Fruit',       desc: 'Pick fruit from your orchard.' },
   { id: 'fruit500',     name: 'Fruit Stand',       desc: 'Pick 500 fruit.' },
   { id: 'grove',        name: 'Little Grove',      desc: 'Have six grown fruit trees.' },

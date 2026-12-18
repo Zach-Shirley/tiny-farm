@@ -7,6 +7,7 @@ A cosy idle farming game for phone and desktop browsers.
 Plant, water and harvest crops on a small plot that grows. Crops grow in real time and keep growing while you're away. Sell your harvest, hire helpers to tend whole rows, raise chickens, cows, sheep, bees and pigs, fill orders from the village board, and work through village projects up to the Harvest Festival.
 
 - 18 crops, each thriving in particular seasons. Seasons turn every 12 minutes of farm time.
+- Pond (from level 5): cast a line and reel in when the float dips (30 bites a season), or set up to six crab pots that catch while you're away. Seven fish by season, a rare golden koi, and three fish dishes.
 - Orchard (from level 9): plant apple, cherry, pear, peach and plum trees once; they grow up, fruit in their seasons and hold fruit while you're away. Fruit goes into cider, cherry tart and peach cobbler.
 - Weather: spring and autumn showers water the field; sunny summers, frosty winters. Crops show five growth stages, and growing plants sway.
 - Wet soil grows crops twice as fast. Drag across the field to plant, water or harvest many patches at once.
@@ -18,7 +19,7 @@ Plant, water and harvest crops on a small plot that grows. Crops grow in real ti
 - After the Harvest Festival, a County Fair every season: enter its showcase item (always something your farm can produce) for bronze, silver and gold ribbons, each worth +2% on every sale.
 - 12 decorations for the farm yard (scarecrow to hot-air balloon). Decor adds charm: +0.1% on every sale per charm point, and visitors come sooner.
 - Visitors at the farm gate (from level 3): some want a few goods (only crops in season, or ones already in your barn) and pay well, some just look around and tip. Each one you look after sends a postcard from their town; 12 towns, and the further ones only come once the farm is charming enough. Visitors wait three times as long while you're away, and the welcome-back note says who came and who left. Eight postcards from one town make it a friend town, which sends a gift every season (offline too).
-- 44 achievements, offline progress (2 hours at first, up to 12), autosave.
+- 49 achievements, offline progress (2 hours at first, up to 12), autosave.
 
 ## Tech
 
