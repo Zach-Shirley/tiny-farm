@@ -502,7 +502,16 @@ function makeVisitor(s) {
   const v = { name: names[Math.floor(rand(s) * names.length)], town: towns[ti].id, want: null, q: 0, coins: 0, born: s.t };
   const pool = [];
   // crops: only ones in season now, or ones already in the barn (enough for the smallest ask)
-  for (const c of unlockedCrops(s)) if (!offSeason(s, c) || (s.inv[c.id] || 0) >= 3) pool.push({ id: c.id, w: thrives(s, c) ? 2 : offSeason(s, c) ? 0.5 : 1, q: [3, offSeason(s, c) ? Math.max(3, Math.min(8, s.inv[c.id])) : 8] });
+  // ...and they prefer what you can hand over soon: crops in the barn, then quick growers; slow crops are asked for less, and in smaller lots
+  for (const c of unlockedCrops(s)) {
+    const stock = s.inv[c.id] || 0, off = offSeason(s, c);
+    if (off && stock < 3) continue;
+    const eff = c.grow / growMult(s, c) / D.WATER_MULT;
+    const hi = off ? Math.max(3, Math.min(8, stock)) : Math.max(3, Math.min(8, Math.round(8 * 240 / eff)));
+    let w = thrives(s, c) ? 2 : off ? 0.5 : 1;
+    if (stock >= hi) w *= 2.5; else if (eff > 300) w *= 0.4; else if (eff <= 120) w *= 1.5;
+    pool.push({ id: c.id, w, q: [3, hi] });
+  }
   for (const a of D.ANIMALS) if (s.animals[a.id].n > 0) pool.push({ id: a.product, w: 1.2, q: [2, 4] });
   for (const T of D.TREES) if (grownTrees(s, T.id) && (treeInSeason(s, T.id) || (s.inv[T.id] || 0) >= 3)) pool.push({ id: T.id, w: 1, q: [3, treeInSeason(s, T.id) ? 6 : Math.max(3, Math.min(6, s.inv[T.id]))] });
   for (const rc of unlockedRecipes(s)) if (kitchenOpen(s) && canProduce(s, rc)) pool.push({ id: rc.id, w: 0.8, q: [1, 2] });

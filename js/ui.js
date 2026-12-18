@@ -441,7 +441,7 @@ function fishTap() {
   } else if (fishing.state === 'wait') fishSet('miss', 'Too soon! The fish swam off. Cast again?');
   else if (fishing.state === 'bite') {
     const id = S.reelIn(s);
-    if (id) { sfx.harvest(); fishSet('caught', `${ic(id)} You caught ${id === 'koi' ? 'a <b>Golden Koi</b>! ✨' : `a <b>${nameOf(id)}</b>`} <small>(${coinsTxt(S.sellPrice(s, id))})</small>`); render(true); }
+    if (id) { sfx.harvest(); pressing = false; panelKey = ''; fishSet('caught', `${ic(id)} You caught ${id === 'koi' ? 'a <b>Golden Koi</b>! ✨' : `a <b>${nameOf(id)}</b>`} <small>(${coinsTxt(S.sellPrice(s, id))})</small>`); render(true); }
     else fishSet('miss', 'Nothing bites right now.');
   }
 }
