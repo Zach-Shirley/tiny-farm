@@ -167,7 +167,9 @@ export const canPassOn = (s) => s.proj.festival.done && heirGain(s) >= 1;
 export function passOn(s, nowMs = Date.now()) {
   if (!canPassOn(s)) return 0;
   const gain = heirGain(s);
-  const keep = { t: s.t, ach: s.ach, stats: s.stats, cards: s.cards, tut: s.tut, created: s.created, rng: s.rng, lastSeen: s.lastSeen, ev: s.ev,
+  const year = 4 * D.SEASON_LEN, spring = Math.ceil(s.t / year) * year;   // the new generation starts on the first day of spring
+  s.stats.skipped = (s.stats.skipped || 0) + (spring - s.t);
+  const keep = { t: spring, ach: s.ach, stats: s.stats, cards: s.cards, tut: s.tut, created: s.created, rng: s.rng, lastSeen: s.lastSeen, ev: s.ev,
     gen: s.gen + 1, heir: s.heir + gain, genStart: s.stats.earned };
   const fresh = newState(nowMs);
   for (const k of Object.keys(s)) delete s[k];

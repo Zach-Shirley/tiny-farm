@@ -54,6 +54,9 @@ function projKeep(id) {
   return 0;
 }
 
+// a village project at (or one level past) your level still needs this item
+const OLDPIG = !process.env.PIGRULE;   // PIGRULE=1: also buy (up to 2 of) any animal a project at or one level past yours still needs, first
+const projSoon = (id) => D.PROJECTS.some(p => !s.proj[p.id].done && p.lvl <= s.level + 1 && (p.items[id] || 0) > (s.proj[p.id].items[id] || 0));
 function purchases() {
   const out = [];
   const add = (cost, fn, name) => out.push({ cost, fn, name });
@@ -65,7 +68,7 @@ function purchases() {
     s.helpers.forEach((h, i) => { if (h && h.lvl < D.HELPER_MAX) add(D.HELPER_LVL_COST(h.lvl) * 1.5, () => S.trainHelper(s, i), 'train'); });
   }
   for (const u of D.UPGRADES) if (s.upg[u.id] < u.max && s.level >= u.lvl) add(S.upgCost(s, u.id) * (u.id === 'farmhouse' && profile !== 'idle' ? 3 : u.id === 'greenhouse' && process.env.GLASSFIRST ? 0.25 : 1), () => S.buyUpgrade(s, u.id), u.id);
-  for (const a of D.ANIMALS) if (!(process.env.NOBARN && ['duck', 'goat', 'alpaca'].includes(a.id)) && s.level >= a.lvl && S.animalCost(s, a.id) < 3600 * PAYBACK_H * (S.sellPrice(s, a.product) - a.feed * D.FEED_PRICE) / a.every && s.animals[a.id].n < S.homeCap(s, a.id)) add(S.animalCost(s, a.id) * (projKeep(a.product) > 0 ? 0.3 : 1.2), () => S.buyAnimal(s, a.id), a.id);
+  for (const a of D.ANIMALS) if (!(process.env.NOBARN && ['duck', 'goat', 'alpaca'].includes(a.id)) && s.level >= a.lvl && S.animalCost(s, a.id) < 3600 * PAYBACK_H * (S.sellPrice(s, a.product) - a.feed * D.FEED_PRICE) / a.every && s.animals[a.id].n < S.homeCap(s, a.id)) add(S.animalCost(s, a.id) * (!OLDPIG && s.animals[a.id].n < 2 && projSoon(a.product) ? 0.02 : projKeep(a.product) > 0 ? 0.3 : 1.2), () => S.buyAnimal(s, a.id), a.id);
   if (DECOR) for (const d of D.DECOR) if (!s.decor[d.id] && s.level >= d.lvl) add(d.cost * DECOR_W, () => S.buyDecor(s, d.id), 'decor');
   if (POND && S.pondOpen(s) && s.pond.pots < D.POTS && s.level >= D.POT_LVL[s.pond.pots]) add(D.POT_COST[s.pond.pots], () => S.buyPot(s), 'pot');
   if (ORCH && S.orchardOpen(s)) {
@@ -171,10 +174,10 @@ while (s.t < end) {
   if (process.env.TRACE && s.t % 1800 === 0) console.log(hmx(s.t), "L" + s.level, JSON.stringify(s.proj[process.env.TRACE]), "hearts", s.hearts, "pigs", s.animals.pig.n, "bees", s.animals.bee.n, "helpers", s.helpers.map(h => h ? h.seed.slice(0,4) : "-").join(","));
   S.tick(s, 1);
   S.checkAch(s);
-  if (PASSON && s.proj.festival.done) { festAt ??= s.t; if (s.t - festAt >= PASS_WAIT * 60 && S.canPassOn(s)) { const g = S.passOn(s); mark(`PASS ON -> gen ${s.gen}, +${g} heirlooms (${s.heir} total)`); festAt = null; genT0 = s.t; seen.clear(); } }
+  if (PASSON && s.proj.festival.done) { festAt ??= s.t; if (s.t - festAt >= PASS_WAIT * 60 && S.canPassOn(s)) { const g = S.passOn(s); mark(`PASS ON -> gen ${s.gen}, +${g} heirlooms (${s.heir} total); spring starts at ${hmx(s.t)}`); festAt = null; genT0 = s.t; seen.clear(); } }
   for (const e of s.ev) {
     if (e.type === 'level' && [2, 3, 5, 8, 10, 12, 14, 16, 18, 20, 25, 30].includes(e.level)) mark('level ' + e.level);
-    if (e.type === 'project') mark('PROJECT ' + e.name);
+    if (e.type === 'project') mark('PROJECT ' + e.name + (s.gen > 1 ? ` (${hmx(s.t - genT0)} into gen ${s.gen})` : ''));
     if (e.type === 'ach') mark('ach ' + e.name);
     if (e.type === 'orderLeft') expired++;
     if (e.type === 'visitorLeft') { const k = !e.want ? 'tip' : S.CROP[e.want] ? 'crop' : S.RECIPE[e.want] ? 'dish' : 'animal'; missedBy[k] = (missedBy[k] || 0) + 1; }

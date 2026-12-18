@@ -68,11 +68,16 @@ function showAway(sum) {
 }
 
 // ---------- toasts & floaters ----------
-function toast(html, ms = 3200) {
-  const el = document.createElement('div'); el.className = 'toast'; el.innerHTML = html;
-  const box = $('toasts'); box.appendChild(el);
-  while (box.children.length > (innerWidth < 600 ? 1 : 2)) box.firstChild.remove();
-  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 400); }, ms);
+// Level-ups, finished projects and new generations are "important": on a full toast stack they are never pushed
+// out by lesser news, which waits its turn instead (phones show one toast at a time).
+const toastQ = [];
+function toast(html, ms = 3200, imp = false) {
+  const box = $('toasts'), max = innerWidth < 600 ? 1 : 2;
+  if (!imp && box.children.length >= max && [...box.children].every(c => c.dataset.imp)) { if (toastQ.length < 4) toastQ.push([html, ms]); return; }
+  const el = document.createElement('div'); el.className = 'toast'; el.innerHTML = html; if (imp) el.dataset.imp = '1';
+  box.appendChild(el);
+  while (box.children.length > max) ([...box.children].find(c => !c.dataset.imp && c !== el) || box.firstChild).remove();
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => { el.remove(); if (toastQ.length && box.children.length < max) toast(...toastQ.shift()); }, 400); }, ms);
 }
 // "someone left" notes: at most one every 30 seconds, so a busy late game doesn't spam them
 let lastQuiet = 0;
@@ -110,20 +115,21 @@ function handleEvents() {
   for (const e of s.ev) {
     if (e.type === 'level') {
       sfx.level(); leafBurst();
-      const un = [...e.crops.map(n => n + ' seeds'), ...e.animals.map(n => n + 's')];
+      const un = [...e.crops.map(n => n + ' seeds'), ...e.animals.map(n => n === 'Sheep' ? n : n + 's')];
       if (e.level === 2) un.push('the village board');
       if (e.level === D.HELPER_UNLOCK_LVL) un.push('helpers (Shop)');
       if (e.level === D.KITCHEN_LVL) un.push('the kitchen (Barn)');
       if (e.level === D.ORCHARD_LVL) un.push('the orchard (Animals tab)');
       if (e.level === D.FISH_LVL) un.push('the pond (new Pond tab)');
+      if (e.level === D.POT_LVL[0]) un.push('crab pots (Pond tab)');
       un.push(...D.FISH.filter(f => f.lvl === e.level && f.lvl > D.FISH_LVL).map(f => D.PRODUCTS[f.id].name + ' in the pond'));
       un.push(...D.TREES.filter(x => x.lvl === e.level && x.lvl > D.ORCHARD_LVL).map(x => x.name + ' trees'));
       un.push(...D.RECIPES.filter(r => r.lvl === e.level && r.lvl > D.KITCHEN_LVL).map(r => D.PRODUCTS[r.id].name + ' recipe'));
-      toast(`<b>Level ${e.level}!</b>${un.length ? '<br>Unlocked: ' + un.join(', ') : ''}`, 4500);
+      toast(`<b>Level ${e.level}!</b>${un.length ? '<br>Unlocked: ' + un.join(', ') : ''}`, 5000, true);
     } else if (e.type === 'ach') { sfx.ach(); toast(`🏅 <b>${e.name}</b> <small>${D.ACHIEVEMENTS.find(a => a.id === e.id).desc}</small>`, 2600); }
     else if (e.type === 'order') { sfx.coin(); toast(`${e.who} says thank you! +${fmt(e.coins)} coins, +${e.hearts} ♥`); }
-    else if (e.type === 'passOn') toast(`🌰 <b>Generation ${e.gen}</b> takes over the farm with ${e.heir} heirloom seeds: ${heirBonus(e.heir)}.`, 7000);
-    else if (e.type === 'project') { sfx.level(); toast(`🎉 <b>${e.name}</b> is finished!<br>${e.reward}`, 6000); if (e.id === 'festival') setTimeout(festivalModal, 800); }
+    else if (e.type === 'passOn') toast(`🌰 <b>Generation ${e.gen}</b> takes over the farm with ${e.heir} heirloom seeds: ${heirBonus(e.heir)}.`, 7000, true);
+    else if (e.type === 'project') { sfx.level(); toast(`🎉 <b>${e.name}</b> is finished!<br>${e.reward}`, 6000, true); if (e.id === 'festival') setTimeout(festivalModal, 800); }
     else if (e.type === 'orderLeft') quietToast(`${e.who} found what they needed elsewhere. A new order is coming.`, 2600);
     else if (e.type === 'fair') toast(`🎀 <b>County Fair</b>: this season's showcase is ${nameOf(e.item)}. See the Village tab.`, 4500);
     else if (e.type === 'ribbon') { sfx.ach(); toast(`🎀 <b>${['Bronze', 'Silver', 'Gold'][e.tier - 1]} ribbon!</b> +${fmt(e.coins)} coins, and everything sells for a little more.`, 4000); }
@@ -530,7 +536,7 @@ function heirHtml() {
 function passOnModal() {
   const gain = S.heirGain(s), after = s.heir + gain;
   modal(`<h2>Pass the farm on?</h2><p>Generation ${s.gen + 1} starts a fresh farm with <b>🌰 ${after}</b> heirloom seeds: <b>${heirBonus(after)}</b>, for good. The village remembers your family too: you start with ♥ ${S.heirHearts(after)} goodwill.</p>
-    <p><b>You keep:</b> heirloom seeds, achievements, the farm journal and town postcards.<br><b>Starts over:</b> coins, level, land, crops, animals, trees, pots, helpers, upgrades, decor, village projects and fair ribbons.</p>
+    <p>The new generation begins on the first day of spring.</p><p><b>You keep:</b> heirloom seeds, achievements, the farm journal and town postcards.<br><b>Starts over:</b> coins, level, land, crops, animals, trees, pots, helpers, upgrades, decor, village projects and fair ribbons.</p>
     <p class="muted"><small>Waiting longer earns more seeds: the count grows with the square root of what you earn this generation.</small></p>`,
     [{ label: 'Not yet', primary: true }, { label: `Pass it on (+${gain})`, fn: () => { if (S.passOn(s)) { clearTimeout(fishing.timer); fishing.state = 'idle'; layoutKey = ''; panelKey = ''; sfx.level(); save(); render(true); showTab('farm'); } } }]);
 }
@@ -707,7 +713,7 @@ function barnHtml() {
   h += `<div class="secTitle">Achievements <small>${got} / ${D.ACHIEVEMENTS.length}</small></div><div class="achs">`;
   for (const a of D.ACHIEVEMENTS) h += `<div class="card ach ${s.ach[a.id] ? '' : 'off'}"><b>🏅 ${a.name}</b>${a.desc}</div>`;
   h += `</div><div class="secTitle">Farm journal</div><div class="card statGrid">
-    <span>Time farmed</span><b>${fmtTime(s.t)}</b><span>Crops picked</span><b>${fmt(s.stats.harvested)}</b><span>Times watered</span><b>${fmt(s.stats.watered)}</b>
+    <span>Time farmed</span><b>${fmtTime(s.t - (s.stats.skipped || 0))}</b><span>Crops picked</span><b>${fmt(s.stats.harvested)}</b><span>Times watered</span><b>${fmt(s.stats.watered)}</b>
     <span>Animal goods</span><b>${fmt(s.stats.products)}</b><span>Orders filled</span><b>${fmt(s.stats.orders)}</b><span>Coins earned</span><b>${fmt(s.stats.earned)}</b>
     <span>Visitors welcomed</span><b>${fmt(s.stats.visitors)}</b><span>Generation</span><b>${s.gen}${s.heir ? ` · 🌰 ${s.heir}` : ''}</b>
     <span>Offline limit</span><b>${fmtTime(S.offlineCap(s))}</b></div>
