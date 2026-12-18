@@ -131,7 +131,7 @@ function handleEvents() {
     else if (e.type === 'gifts') { sfx.coin(); toast(`💌 Gifts from ${e.n} friend town${e.n > 1 ? 's' : ''}: +${fmt(e.coins)} coins`, 3000); }
     else if (e.type === 'visitor') { sfx.coin(); toast(`${e.name} heads home happy. +${fmt(e.coins)} coins${e.first ? `<br>📮 <b>New postcard</b> from ${townName(e.town)}!` : ''}`, e.first ? 3800 : 2400); }
     else if (e.type === 'fish') { if (e.id === 'koi') { sfx.ach(); leafBurst(); } }
-    else if (e.type === 'treeGrown') { sfx.level(); toast(`🌳 Your <b>${S.TREE[e.k].name} tree</b> has grown up${S.treeInSeason(s, e.k) ? ' and will fruit soon' : `. It fruits in ${S.TREE[e.k].seasons.map(i => D.SEASONS[i].name).join(' and ')}`}.`, 3600); }
+    else if (e.type === 'treeGrown') { sfx.level(); toast(`🌳 Your <b>${S.TREE[e.k].name} tree</b> has grown up${S.treeInSeason(s, e.k) ? ' and will fruit soon' : `. It fruits in ${seasonList(S.TREE[e.k].seasons, ' and ')}`}.`, 3600); }
     else if (e.type === 'season') { const se = D.SEASONS[e.season]; toast(`${se.icon} <b>${se.name}</b> has come. ${thrivingList(e.season)}`, 4500); }
   }
   s.ev.length = 0;
@@ -430,7 +430,7 @@ function fishTap() {
   clearTimeout(fishing.timer);
   if (paused) return;
   if (fishing.state === 'idle' || fishing.state === 'caught' || fishing.state === 'miss') {
-    if (S.bitesLeft(s) <= 0) { fishSet('idle', `The fish are shy now. They'll bite again next season (in ${fmtTime(S.seasonLeft(s))}).`); return; }
+    if (S.bitesLeft(s) <= 0) { fishing.shy = S.seasonNo(s); fishSet('idle', `The fish are shy now. They'll bite again when the season changes.`); return; }
     sfx.click();
     fishSet('wait', 'Waiting for a bite… reel in when the float dips.');
     const wait = (D.BITE_MIN + Math.random() * (D.BITE_MAX - D.BITE_MIN)) * 1000;
@@ -441,7 +441,7 @@ function fishTap() {
   } else if (fishing.state === 'wait') fishSet('miss', 'Too soon! The fish swam off. Cast again?');
   else if (fishing.state === 'bite') {
     const id = S.reelIn(s);
-    if (id) { sfx.harvest(); pressing = false; panelKey = ''; fishSet('caught', `${ic(id)} You caught ${id === 'koi' ? 'a <b>Golden Koi</b>! ✨' : `a <b>${nameOf(id)}</b>`} <small>(${coinsTxt(S.sellPrice(s, id))})</small>`); render(true); }
+    if (id) { sfx.harvest(); pressing = false; panelKey = ''; fishSet('caught', `${ic(id)} You caught ${id === 'koi' ? 'a <b>Golden Koi</b>! ✨' : `a <b>${nameOf(id)}</b>`} <small>(${coinsTxt(S.sellPrice(s, id))})</small>${S.bitesLeft(s) <= 0 ? '<br><small>That was the last bite this season.</small>' : ''}`); render(true); }
     else fishSet('miss', 'Nothing bites right now.');
   }
 }
@@ -449,7 +449,7 @@ function renderPond() {
   const el = $('pondScene'); if (!el || ui.tab !== 'pond') return;
   const st = fishing.state, label = st === 'bite' ? 'Reel in!' : st === 'wait' ? 'Wait…' : 'Cast';
   el.innerHTML = `<button class="pondBtn" id="pondTap" aria-label="${label}">${A.svg(A.pondScene(st, S.seasonIdx(s)), 'pondSvg', '0 0 200 110')}</button>
-    <div class="rowC" style="gap:8px;margin-top:6px"><div class="grow1 fishMsg">${fishing.msg}</div><button class="btn ${st === 'bite' ? 'primary pulse' : st === 'wait' ? '' : 'green'}" id="castBtn">${label}</button></div>`;
+    <div class="rowC" style="gap:8px;margin-top:6px"><div class="grow1 fishMsg"><span>${fishing.msg}</span></div><button class="btn ${st === 'bite' ? 'primary pulse' : st === 'wait' ? '' : 'green'}" id="castBtn">${label}</button></div>`;
 }
 $('pondScene').addEventListener('click', (e) => { if (e.target.closest('#pondTap, #castBtn')) fishTap(); });
 function pondHtml() {
@@ -465,16 +465,17 @@ function pondHtml() {
   for (const f of [...D.FISH, { id: 'koi', lvl: D.FISH_LVL, seasons: [] }]) {
     const lock = f.lvl > s.level, n = s.stats.fishKinds[f.id] || 0;
     h += `<div class="fishCard ${lock ? 'locked' : ''} ${n ? '' : 'unseen'}"><span class="art" style="width:40px;height:40px">${A.svg(A.itemIcon(f.id))}</span><b>${n || f.id === 'koi' || !lock ? nameOf(f.id) : '???'}</b>
-      <small>${lock ? `level ${f.lvl}` : f.id === 'koi' ? 'rare, any season' : f.seasons.length === 4 ? 'all year' : f.seasons.map(i => D.SEASONS[i].icon).join(' ')} · ${coinsTxt(S.sellPrice(s, f.id))}${n ? ` · ${n} caught` : ''}</small></div>`;
+      <small>${lock ? `level ${f.lvl}` : f.id === 'koi' ? 'rare, any season' : f.seasons.length === 4 ? 'all year' : [...f.seasons].sort((a, b) => a - b).map(i => D.SEASONS[i].icon).join(' ')} · ${coinsTxt(S.sellPrice(s, f.id))}${n ? ` · ${n} caught` : ''}</small></div>`;
   }
   return h + `</div><small class="muted" style="display:block;margin:6px 2px">Fish go to the Barn: sell them or cook Fish Stew, Fish Pie and Grilled Salmon.</small>`;
 }
 
 // ---------- orchard ----------
+const seasonList = (arr, sep) => [...arr].sort((a, b) => a - b).map(i => D.SEASONS[i].name).join(sep);
 function treeStatus(tr) {
   const T = S.TREE[tr.k];
   if (!S.treeGrown(tr)) return `Growing up · ${fmtTime(T.grow - tr.age)} left`;
-  if (!S.treeInSeason(s, tr.k)) return `Resting until ${T.seasons.map(i => D.SEASONS[i].name).join(' or ')}`;
+  if (!S.treeInSeason(s, tr.k)) return tr.store ? `Fruit waiting · no more until ${seasonList(T.seasons, ' or ')}` : `Resting until ${seasonList(T.seasons, ' or ')}`;
   if (tr.store >= S.treeHold(tr.k)) return `Full! Pick it`;
   return `${T.yield} more in ${fmtTime(T.every - tr.timer)}`;
 }
@@ -487,7 +488,7 @@ function orchardHtml() {
     if (i >= o.plots) {
       if (i > o.plots) break;
       const lock = s.level < D.PLOT_LVL[i];
-      h += `<div class="tree locked"><div class="tart">${A.svg(`<ellipse cx="50" cy="84" rx="30" ry="8" fill="#9b6c45" opacity=".35"/>`)}</div><small>${lock ? `New plot at level ${D.PLOT_LVL[i]}` : 'A new plot'}</small>${lock ? '' : btn(`Open · ${coinsTxt(D.PLOT_COST[i])}`, 'plot', { disabled: s.coins < D.PLOT_COST[i], cls: 'small' })}</div>`;
+      h += `<div class="tree locked"><div class="tart">${A.svg(`<ellipse cx="50" cy="84" rx="30" ry="8" fill="#9b6c45" opacity=".35"/>`)}</div><small>${lock ? `New plot at level ${D.PLOT_LVL[i]}` : 'A new plot'}</small>${lock ? '' : btn(`Open · ${coinsTxt(D.PLOT_COST[i])}`, 'plot', { disabled: s.coins < D.PLOT_COST[i], cls: 'small' }) + (s.coins < D.PLOT_COST[i] ? `<small class="muted">${fmt(D.PLOT_COST[i] - s.coins)} more coins</small>` : '')}</div>`;
       continue;
     }
     if (!tr) { h += `<div class="tree empty"><div class="tart">${A.svg(`<ellipse cx="50" cy="84" rx="30" ry="8" fill="#9b6c45" opacity=".6"/><path d="M50 80 l0 -14 M43 73 l14 0" stroke="#5a3b28" stroke-width="3" opacity=".5"/>`)}</div><small>Empty plot</small>${btn('Plant a tree', 'treeMenu', { arg: i, cls: 'small primary' })}</div>`; continue; }
@@ -505,7 +506,7 @@ function treeMenu(i) {
   const rows = D.TREES.map(T => {
     const lock = s.level < T.lvl;
     return `<div class="card ${lock ? 'locked' : ''}" style="margin:6px 0"><div class="rowC"><span class="art" style="width:44px;height:44px">${A.svg(A.treeArt(T.id, T.fruit, 2, 5))}</span><div class="grow1" style="text-align:left"><b>${T.name} tree</b> <small>${lock ? `level ${T.lvl}` : coinsTxt(T.cost)}</small><br>
-      <small>Grows up in ${fmtTime(T.grow)}, then ${T.yield} ${ic(T.id)} every ${fmtTime(T.every)} in ${T.seasons.map(x => D.SEASONS[x].name).join(' & ')} · sells ${coinsTxt(S.sellPrice(s, T.id))}</small></div>
+      <small>Grows up in <span class="nw">${fmtTime(T.grow)}</span>, then ${T.yield} ${ic(T.id)} every <span class="nw">${fmtTime(T.every)}</span> in ${seasonList(T.seasons, ' & ')} · sells ${coinsTxt(S.sellPrice(s, T.id))}</small></div>
       ${lock ? '' : `<button class="btn small primary" data-plant="${T.id}" ${s.coins < T.cost ? 'disabled' : ''}>Plant</button>`}</div></div>`;
   }).join('');
   modal(`<h2>Plant a fruit tree</h2><p class="muted"><small>A tree holds up to ${D.TREE_HOLD} pickings, so it keeps fruit for you while you're away.</small></p><div class="treeMenu">${rows}</div>`, [{ label: 'Not now' }]);
@@ -556,7 +557,7 @@ function howToGet(id, n) {
   const c = S.CROP[id];
   if (c) return `Plant ${n} more ${c.name}: about ${fmtTime(c.grow / S.growMult(s, c) / D.WATER_MULT)} each if watered.`;
   if (S.RECIPE[id]) return `Cook it on a stove in the Barn kitchen.`;
-  if (S.TREE[id]) return S.treeInSeason(s, id) ? `Pick it in the Orchard (Animals tab).` : `${S.TREE[id].name} trees fruit in ${S.TREE[id].seasons.map(i => D.SEASONS[i].name).join(' and ')}.`;
+  if (S.TREE[id]) return S.treeInSeason(s, id) ? `Pick it in the Orchard (Animals tab).` : `${S.TREE[id].name} trees fruit in ${seasonList(S.TREE[id].seasons, ' and ')}.`;
   return `Collect it from your animals (Animals tab).`;
 }
 
@@ -779,6 +780,7 @@ let lastNow = Date.now(), lastSave = 0, lastPanel = 0;
 function render(force = false) {
   if (!started) return;
   renderHud(); renderBadges();
+  if (fishing.shy != null && S.seasonNo(s) !== fishing.shy) { fishing.shy = null; fishSet('idle', 'The fish are biting again. Tap <b>Cast</b>!'); }
   if (ui.tab === 'farm') { renderYard(); layoutField(); renderField(); renderSeeds(); renderFarmBar(); renderHint(); }
   const now = performance.now();
   if (ui.tab !== 'farm' && (force || now - lastPanel > 500)) {

@@ -261,3 +261,4 @@ main, .hud, .tabs { position: relative; z-index: 2; }
 .fishCard small { font-size: 11px; }
 .fishCard.unseen .art { filter: grayscale(.8) opacity(.6); }
 @media (prefers-reduced-motion: reduce) { .pondSvg .float, .pondSvg .dip, .pondSvg .ripple, .btn.pulse { animation: none; } }
+.nw { white-space: nowrap; }
