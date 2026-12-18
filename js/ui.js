@@ -128,7 +128,7 @@ function handleEvents() {
       toast(`<b>Level ${e.level}!</b>${un.length ? '<br>Unlocked: ' + un.join(', ') : ''}`, 5000, true);
     } else if (e.type === 'ach') { sfx.ach(); toast(`🏅 <b>${e.name}</b> <small>${D.ACHIEVEMENTS.find(a => a.id === e.id).desc}</small>`, 2600); }
     else if (e.type === 'order') { sfx.coin(); toast(`${e.who} says thank you! +${fmt(e.coins)} coins, +${e.hearts} ♥`); }
-    else if (e.type === 'passOn') toast(`🌰 <b>Generation ${e.gen}</b> takes over the farm with ${e.heir} heirloom seeds: ${heirBonus(e.heir)}.`, 7000, true);
+    else if (e.type === 'passOn') toast(`🌰 <b>Generation ${e.gen}</b> begins · ${e.heir} heirloom seeds`, 4000, true);
     else if (e.type === 'project') { sfx.level(); toast(`🎉 <b>${e.name}</b> is finished!<br>${e.reward}`, 6000, true); if (e.id === 'festival') setTimeout(festivalModal, 800); }
     else if (e.type === 'orderLeft') quietToast(`${e.who} found what they needed elsewhere. A new order is coming.`, 2600);
     else if (e.type === 'fair') toast(`🎀 <b>County Fair</b>: this season's showcase is ${nameOf(e.item)}. See the Village tab.`, 4500);
@@ -346,9 +346,9 @@ function renderHud() {
   $('xpBar').style.width = Math.min(100, (s.xp / S.xpNeed(s)) * 100) + '%';
   $('hearts').textContent = fmt(s.hearts);
   const si = S.seasonIdx(s), se = D.SEASONS[si];
-  $('seasonIco').textContent = S.weather(s) === 'rain' ? '🌧' : se.icon; $('seasonName').textContent = `${se.name} · Y${S.year(s)}`;
+  $('seasonIco').textContent = S.weather(s) === 'rain' ? '🌧' : se.icon; $('seasonName').textContent = `${se.name} · Y${S.year(s)}${s.gen > 1 ? ` · Gen ${s.gen}` : ''}`;
   $('seasonLeft').textContent = fmtTime(S.seasonLeft(s)) + (innerWidth > 440 ? ' left' : '');
-  $('seasonChip').title = `${se.name}, year ${S.year(s)}: ${fmtTime(S.seasonLeft(s))} left`;
+  $('seasonChip').title = `${se.name}, year ${S.year(s)}${s.gen > 1 ? ` of generation ${s.gen}` : ''}: ${fmtTime(S.seasonLeft(s))} left`;
   if (si !== lastSeason) { lastSeason = si; document.body.className = 'season-' + se.id; makeParticles(si); }
 }
 function makeParticles(si) {
@@ -536,9 +536,10 @@ function heirHtml() {
 function passOnModal() {
   const gain = S.heirGain(s), after = s.heir + gain;
   modal(`<h2>Pass the farm on?</h2><p>Generation ${s.gen + 1} starts a fresh farm with <b>🌰 ${after}</b> heirloom seeds: <b>${heirBonus(after)}</b>, for good. The village remembers your family too: you start with ♥ ${S.heirHearts(after)} goodwill.</p>
-    <p>The new generation begins on the first day of spring.</p><p><b>You keep:</b> heirloom seeds, achievements, the farm journal and town postcards.<br><b>Starts over:</b> coins, level, land, crops, animals, trees, pots, helpers, upgrades, decor, village projects and fair ribbons.</p>
+    <p>The new generation begins on the first day of spring.</p><p><b>You keep:</b> heirloom seeds, achievements, the farm journal, town postcards and gifts from friend towns.<br><b>Starts over:</b> coins, level, land, crops, everything in the barn and kitchen, animals, trees, pots, helpers, shop upgrades (so the offline limit goes back to 2 hours), decor, village projects, fair ribbons and goodwill (♥ ${s.hearts} now).</p>
+    <p>To pass the farm on again, the next generation hosts the Harvest Festival again.</p>
     <p class="muted"><small>Waiting longer earns more seeds: the count grows with the square root of what you earn this generation.</small></p>`,
-    [{ label: 'Not yet', primary: true }, { label: `Pass it on (+${gain})`, fn: () => { if (S.passOn(s)) { clearTimeout(fishing.timer); fishing.state = 'idle'; layoutKey = ''; panelKey = ''; sfx.level(); save(); render(true); showTab('farm'); } } }]);
+    [{ label: 'Not yet', primary: true }, { label: `Pass it on (+${gain})`, fn: () => { if (S.passOn(s)) { shownCoins = s.coins; clearTimeout(fishing.timer); fishing.state = 'idle'; layoutKey = ''; panelKey = ''; sfx.level(); save(); render(true); showTab('farm'); } } }]);
 }
 function fairHtml() {
   if (!S.fairOpen(s)) return '';
@@ -697,7 +698,7 @@ function kitchenHtml() {
 function barnHtml() {
   const v = S.invValue(s, true), vAll = S.invValue(s, false);
   let h = `<div class="secTitle">Kitchen <small>${S.kitchenOpen(s) ? `${S.stoveCount(s)} stove${S.stoveCount(s) > 1 ? 's' : ''}` : ''}</small></div>` + kitchenHtml();
-  h += `<div class="secTitle">Barn <small>worth ${coinsTxt(vAll)}</small></div>`;
+  h += `<div class="secTitle">Barn <small>worth ${coinsTxt(vAll)}${s.heir ? ` · 🌰 heirlooms +${Math.round(D.HEIR_PRICE * 100 * s.heir)}% prices` : ''}</small></div>`;
   const items = Object.entries(s.inv).filter(([, n]) => n > 0);
   if (!items.length) h += `<div class="card muted">Empty. Harvested crops and animal goods are stored here.</div>`;
   else {

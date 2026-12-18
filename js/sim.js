@@ -36,7 +36,7 @@ export function newState(nowMs = Date.now()) {
     orchard: { plots: 1, trees: Array.from({ length: D.TREE_PLOTS }, () => null) },
     stats: { fish: 0, fishKinds: {}, fruit: 0, treesGrown: {}, harvestSeasons: 0, visitors: 0, missed: 0, gifts: 0, harvested: 0, watered: 0, planted: 0, earned: 0, orders: 0, products: 0, cooked: 0, golds: 0, seasons: 0, grown: {}, bestAway: 0, winterThrive: 0 },
     ach: {},
-    gen: 1, heir: 0, genStart: 0,
+    gen: 1, heir: 0, genStart: 0, genYear: 0,
     tut: 0,
     lastSeen: nowMs,
     created: nowMs,
@@ -97,7 +97,7 @@ function rand(s) {
 
 // ---------- derived values ----------
 export const seasonIdx = (s) => Math.floor(s.t / D.SEASON_LEN) % 4;
-export const year = (s) => Math.floor(s.t / (D.SEASON_LEN * 4)) + 1;
+export const year = (s) => Math.floor(s.t / (D.SEASON_LEN * 4)) + 1 - (s.genYear || 0);   // years count from the start of this generation
 export const seasonLeft = (s) => D.SEASON_LEN - (s.t % D.SEASON_LEN);
 export const thrives = (s, crop) => crop.seasons.includes(seasonIdx(s));
 export const offSeason = (s, crop) => crop.seasons.length > 0 && !crop.seasons.includes(seasonIdx(s));
@@ -169,7 +169,7 @@ export function passOn(s, nowMs = Date.now()) {
   const gain = heirGain(s);
   const year = 4 * D.SEASON_LEN, spring = Math.ceil(s.t / year) * year;   // the new generation starts on the first day of spring
   s.stats.skipped = (s.stats.skipped || 0) + (spring - s.t);
-  const keep = { t: spring, ach: s.ach, stats: s.stats, cards: s.cards, tut: s.tut, created: s.created, rng: s.rng, lastSeen: s.lastSeen, ev: s.ev,
+  const keep = { genYear: Math.round(spring / year), t: spring, ach: s.ach, stats: s.stats, cards: s.cards, tut: s.tut, created: s.created, rng: s.rng, lastSeen: s.lastSeen, ev: s.ev,
     gen: s.gen + 1, heir: s.heir + gain, genStart: s.stats.earned };
   const fresh = newState(nowMs);
   for (const k of Object.keys(s)) delete s[k];
