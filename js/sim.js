@@ -391,7 +391,7 @@ function ensureFair(s) {
   const si = n % 4, plots = s.rows * s.cols;
   const pool = [];
   for (const c of unlockedCrops(s)) if (c.seasons.includes(si) && c.grow >= 120) pool.push({ id: c.id, q: Math.max(6, Math.round(plots * D.SEASON_LEN / (c.grow / growMult(s, c) / D.WATER_MULT) * 0.035)) });
-  for (const r of unlockedRecipes(s)) if (canProduce(s, r)) pool.push({ id: r.id, q: Math.max(2, Math.round(stoveCount(s) * D.SEASON_LEN / r.time * 0.2)) });
+  for (const r of unlockedRecipes(s)) if (canProduce(s, r) && Object.keys(r.items).every(it => !PRODUCER[it] || animalInSeason(s, ANIMAL[PRODUCER[it]]))) pool.push({ id: r.id, q: Math.max(2, Math.round(stoveCount(s) * D.SEASON_LEN / r.time * 0.2)) });
   if (!pool.length) for (const c of unlockedCrops(s)) pool.push({ id: c.id, q: 6 });
   const pick = pool[Math.floor(rand(s) * pool.length)];
   s.fair = { n, item: pick.id, tiers: [pick.q, pick.q * 2, pick.q * 3], given: 0, got: 0 };

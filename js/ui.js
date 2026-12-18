@@ -133,7 +133,8 @@ function handleEvents() {
     else if (e.type === 'visitor') { sfx.coin(); toast(`${e.name} heads home happy. +${fmt(e.coins)} coins${e.first ? `<br>📮 <b>New postcard</b> from ${townName(e.town)}!` : ''}`, e.first ? 3800 : 2400); }
     else if (e.type === 'fish') { if (e.id === 'koi') { sfx.ach(); leafBurst(); } }
     else if (e.type === 'treeGrown') { sfx.level(); toast(`🌳 Your <b>${S.TREE[e.k].name} tree</b> has grown up${S.treeInSeason(s, e.k) ? ' and will fruit soon' : `. It fruits in ${seasonList(S.TREE[e.k].seasons, ' and ')}`}.`, 3600); }
-    else if (e.type === 'season') { const se = D.SEASONS[e.season]; toast(`${se.icon} <b>${se.name}</b> has come. ${thrivingList(e.season)}`, 4500); }
+    else if (e.type === 'season') { const se = D.SEASONS[e.season]; const resting = D.ANIMALS.filter(a => a.seasons && s.animals[a.id].n && a.seasons.includes(e.season) !== a.seasons.includes((e.season + 3) % 4)).map(a => a.seasons.includes(e.season) ? `Your ${a.name.toLowerCase()}s are laying again.` : `Your ${a.name.toLowerCase()}s rest until spring.`).join(' ');
+      toast(`${se.icon} <b>${se.name}</b> has come. ${thrivingList(e.season)}${resting ? ' ' + resting : ''}`, 5000); }
   }
   s.ev.length = 0;
 }
@@ -528,7 +529,7 @@ function heirHtml() {
 }
 function passOnModal() {
   const gain = S.heirGain(s), after = s.heir + gain;
-  modal(`<h2>Pass the farm on?</h2><p>Generation ${s.gen + 1} starts a fresh farm with <b>🌰 ${after}</b> heirloom seeds: <b>${heirBonus(after)}</b>, for good. The village remembers your family too: you start with ❤️ ${S.heirHearts(after)} hearts.</p>
+  modal(`<h2>Pass the farm on?</h2><p>Generation ${s.gen + 1} starts a fresh farm with <b>🌰 ${after}</b> heirloom seeds: <b>${heirBonus(after)}</b>, for good. The village remembers your family too: you start with ♥ ${S.heirHearts(after)} goodwill.</p>
     <p><b>You keep:</b> heirloom seeds, achievements, the farm journal and town postcards.<br><b>Starts over:</b> coins, level, land, crops, animals, trees, pots, helpers, upgrades, decor, village projects and fair ribbons.</p>
     <p class="muted"><small>Waiting longer earns more seeds: the count grows with the square root of what you earn this generation.</small></p>`,
     [{ label: 'Not yet', primary: true }, { label: `Pass it on (+${gain})`, fn: () => { if (S.passOn(s)) { clearTimeout(fishing.timer); fishing.state = 'idle'; layoutKey = ''; panelKey = ''; sfx.level(); save(); render(true); showTab('farm'); } } }]);
@@ -662,7 +663,7 @@ function kitchenHtml() {
   if (!S.kitchenOpen(s)) return `<div class="card muted">The kitchen opens at level ${D.KITCHEN_LVL}: cook crops and animal goods into dishes worth more.</div>`;
   let h = '';
   const recs = S.unlockedRecipes(s).slice().sort((a, b) => a.lvl - b.lvl), next = D.RECIPES.filter(r => r.lvl > s.level).sort((a, b) => a.lvl - b.lvl)[0];
-  const ing = (r) => Object.entries(r.items).map(([id, n]) => { const sp = S.spare(s, id), held = sp < n && (s.inv[id] || 0) >= n; return `<span class="need ${sp >= n ? 'ok' : 'no'}" ${held ? 'title="held for an order or project"' : ''}>${ic(id)}${n}${held ? ' <small>held</small>' : ''}</span>`; }).join('');
+  const ing = (r) => Object.entries(r.items).map(([id, n]) => { const sp = S.spare(s, id), held = sp < n && (s.inv[id] || 0) >= n; return `<span class="need ${sp >= n ? 'ok' : 'no'}" ${held ? 'title="held for an order or project"' : ''}>${ic(id)}${n}${held ? ' <small>held</small>' : ''}</span>`; }).join('') + (Object.entries(r.items).some(([id, n]) => S.spare(s, id) < n && (s.inv[id] || 0) >= n) ? `<br><small class="muted">Some is held for an order or project</small>` : '');
   let firstIdle = -1, idle = 0;
   for (let k = 0; k < S.stoveCount(s); k++) {
     const sl = s.kitchen.slots[k] || { r: null };

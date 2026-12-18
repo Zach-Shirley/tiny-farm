@@ -16,6 +16,7 @@ for (let trial = 0; trial < 300; trial++) {
       fairs++;
       const r = S.RECIPE[f.item];
       if (r ? !S.canProduce(s, r) : S.CROP[f.item].lvl > s.level) bad.push(`fair ${f.item} at L${s.level}`);
+      if (r && Object.keys(r.items).some(it => ANIMAL_OF[it] && !S.animalInSeason(s, S.ANIMAL[ANIMAL_OF[it]]))) bad.push(`fair ${f.item} needs a resting animal in season ${S.seasonIdx(s)}`);
     }
     for (const o of s.orders) for (const id of Object.keys(o.items)) if (S.RECIPE[id]) { dishOrders++; if (!S.canProduce(s, S.RECIPE[id])) bad.push(`order ${id} at L${s.level}`); }
     s.orders.length = 0;
