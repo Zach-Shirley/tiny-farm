@@ -33,7 +33,7 @@ const srv = http.createServer((q, r) => {
         s.genStart = s.stats.earned; s.stats.earned += 4e6; s.hearts = 200;
         for (const p of D.PROJECTS) { if (p.id !== 'festival') { s.proj[p.id].done = true; continue; } const st = s.proj[p.id]; st.coins = p.coins; for (const [k, n] of Object.entries(p.items)) st.items[k] = n; }
         s.proj.festival.items.honey -= 1; s.inv.honey = (s.inv.honey || 0) + 1; S.tick(s, 1); S.deliverProject(s, 'festival'); });
-      await p.waitForTimeout(1200); await closeModal();
+      await p.locator('#modalCard [data-k]').first().waitFor({ state: 'visible', timeout: 8000 }).catch(() => {}); await p.waitForTimeout(200); await closeModal();
       const recToast = (await p.evaluate(() => window.__toasts)).find(t => t.includes('Harvest Festival')) || '';
       await tab('village');
       const fam = p.locator('#villageList .card', { has: p.locator('.heirCrops') }).first();

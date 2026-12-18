@@ -60,6 +60,7 @@ function showAway(sum) {
     if (sum.visitorsMissed) v += ` ${sum.visitorsMissed} couldn't wait and went home.`;
     parts.push(v);
   }
+  if (D.ANIMALS.some(a => a.feed && s.animals[a.id].n) && s.feed < 1) parts.push(`⚠️ The feed bin ran empty, so animals stopped making goods. Refill it in the <b>Animals</b> tab.`);
   if (sum.gifts) parts.push(`💌 Friend towns sent ${sum.gifts} gift${sum.gifts > 1 ? 's' : ''}.`);
   if (sum.seasons) parts.push(`${sum.seasons} season change${sum.seasons > 1 ? 's' : ''} went by.`);
   if (!sum.harvested && s.tiles.some(t => t.c)) parts.unshift('Your crops kept growing while you were away. Some may be ready to pick.');
@@ -150,7 +151,12 @@ function thrivingList(si) {
   return l.length ? 'Thriving now: ' + l.join(', ') + '.' : '';
 }
 function festivalModal() {
-  modal(`<h2>Festival Champion!</h2><div class="startArt">${A.svg(A.crop('moonbean', 3, 1))}${A.svg(A.itemIcon('heart'))}${A.svg(A.crop('pumpkin', 3, 2))}</div><p>The whole village came out for your Harvest Festival. Tiny Farm isn't so tiny any more.</p><p class="muted">The County Fair now runs every season: enter its showcase for ribbons that make everything sell for more. When you're ready, the Village tab lets you pass the farm on to the next generation for heirloom seeds.</p>`, [{ label: 'Hooray!', primary: true }]);
+  modal(`<h2>Festival Champion!</h2><div class="startArt">${A.svg(A.crop('moonbean', 3, 1))}${A.svg(A.itemIcon('heart'))}${A.svg(A.crop('pumpkin', 3, 2))}</div><p>The whole village came out for your Harvest Festival. Tiny Farm isn't so tiny any more.</p><p class="muted">The County Fair now runs every season: enter its showcase for ribbons that make everything sell for more. When you're ready, the Village tab lets you pass the farm on to the next generation for heirloom seeds.</p>`, [{ label: 'Show me', primary: true, fn: showHeirloom }, { label: 'Later' }]);
+}
+// open the Village at the Heirloom seeds card (it sits above the board and projects)
+function showHeirloom() {
+  showTab('village');
+  setTimeout(() => { const el = document.getElementById('heirTitle'); if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 80);
 }
 
 // ---------- field ----------
@@ -543,7 +549,7 @@ function familyHtml() {
 function heirHtml() {
   if (!s.proj.festival.done && !s.heir) return '';
   const gain = S.heirGain(s), next = D.HEIR_DIV * Math.pow(gain + 1, 2) - S.genEarned(s);
-  let h = `<div class="secTitle">Heirloom seeds <small>generation ${s.gen}${s.heir ? ` · 🌰 ${s.heir} · ${heirBonus(s.heir)}` : ''}</small></div><div class="card">`;
+  let h = `<div class="secTitle" id="heirTitle">Heirloom seeds <small>generation ${s.gen}${s.heir ? ` · 🌰 ${s.heir} · ${heirBonus(s.heir)}` : ''}</small></div><div class="card">`;
   if (!s.proj.festival.done) return h + `<small>Host the Harvest Festival again to pass the farm on to the next generation.</small></div>` + familyHtml();
   h += `<small>Hand the farm to the next generation: you start a fresh farm, but keep heirloom seeds that make every generation faster. Coins you earn this generation decide how many you get.</small>
     <div class="rowC" style="margin:8px 0;gap:10px;flex-wrap:wrap"><b>🌰 +${gain} heirloom${gain === 1 ? '' : 's'} now</b><small class="muted nw">next at ${coinsTxt(next)} more earned</small></div>
@@ -687,7 +693,15 @@ function kitchenHtml() {
   if (!S.kitchenOpen(s)) return `<div class="card muted">The kitchen opens at level ${D.KITCHEN_LVL}: cook crops and animal goods into dishes worth more.</div>`;
   let h = '';
   const recs = S.unlockedRecipes(s).slice().sort((a, b) => a.lvl - b.lvl), next = D.RECIPES.filter(r => r.lvl > s.level).sort((a, b) => a.lvl - b.lvl)[0];
-  const ing = (r) => Object.entries(r.items).map(([id, n]) => { const sp = S.spare(s, id), held = sp < n && (s.inv[id] || 0) >= n; return `<span class="need ${sp >= n ? 'ok' : 'no'}" ${held ? 'title="held for an order or project"' : ''}>${ic(id)}${n}${held ? ' <small>held</small>' : ''}</span>`; }).join('') + (Object.entries(r.items).some(([id, n]) => S.spare(s, id) < n && (s.inv[id] || 0) >= n) ? `<br><small class="muted">Some is held for an order or project</small>` : '');
+  const ing = (r) => {   // each ingredient: what you can use / what the dish needs, and how many the board or a project is holding
+    let held = [];
+    const h = Object.entries(r.items).map(([id, n]) => {
+      const sp = S.spare(s, id), hold = Math.min((s.inv[id] || 0) - sp, n);
+      if (sp < n && hold > 0) held.push(`${hold} ${nameOf(id)}`);
+      return `<span class="need ${sp >= n ? 'ok' : 'no'}" ${hold > 0 && sp < n ? 'title="held for an order or project"' : ''}>${ic(id)}${sp >= n ? n : `${Math.min(sp, n)}/${n}`}</span>`;
+    }).join('');
+    return h + (held.length ? `<br><small class="muted">Held for a village order or project: ${held.join(', ')}. Deliver that order, or turn it down, to cook with them.</small>` : '');
+  };
   let firstIdle = -1, idle = 0;
   for (let k = 0; k < S.stoveCount(s); k++) {
     const sl = s.kitchen.slots[k] || { r: null };
