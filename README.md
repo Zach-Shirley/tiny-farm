@@ -18,9 +18,10 @@ Plant, water and harvest crops on a small plot that grows. Crops grow in real ti
 - Greenhouses (up to 2 rows from the top): crops under glass grow as if in season all year.
 - After the Harvest Festival, a County Fair every season: enter its showcase item (always something your farm can produce) for bronze, silver and gold ribbons, each worth +2% on every sale.
 - Generations (after the Festival): pass the farm on to start fresh, on the first day of spring, with heirloom seeds, permanent bonuses to prices, XP and growth. The more you earn in a generation, the more seeds (square root). The first 10 seeds count in full, later ones a little less, so generations level off instead of racing to zero. In the sim (passing on 30 min after each Festival), an active player hosts the Festival in about 4h15, then 2h40–3h10, 1h55–2h20, and levels off near 1h05–1h15 by generations 6–7; a mixed player goes from 6h20–8h05 to 5h35–5h50 and levels off at 3h20–4h05.
+- Heirloom crops and the family record: Painted Bean (5 seeds), Rainbow Chard (12) and Golden Squash (25) unlock with heirloom seeds and sell for more than their neighbours. The Village keeps each generation's Festival time, marks the family best, and the Festival toast says how much faster or slower you were than the generation before.
 - 12 decorations for the farm yard (scarecrow to hot-air balloon). Decor adds charm: +0.1% on every sale per charm point, and visitors come sooner.
 - Visitors at the farm gate (from level 3): some want a few goods (only crops in season, or ones already in your barn) and pay well, some just look around and tip. Each one you look after sends a postcard from their town; 12 towns, and the further ones only come once the farm is charming enough. Visitors wait three times as long while you're away, and the welcome-back note says who came and who left. Eight postcards from one town make it a friend town, which sends a gift every season (offline too).
-- 56 achievements, offline progress (2 hours at first, up to 12), autosave.
+- 59 achievements, offline progress (2 hours at first, up to 12), autosave.
 
 ## Tech
 

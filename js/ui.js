@@ -128,8 +128,8 @@ function handleEvents() {
       toast(`<b>Level ${e.level}!</b>${un.length ? '<br>Unlocked: ' + un.join(', ') : ''}`, 5000, true);
     } else if (e.type === 'ach') { sfx.ach(); toast(`🏅 <b>${e.name}</b> <small>${D.ACHIEVEMENTS.find(a => a.id === e.id).desc}</small>`, 2600); }
     else if (e.type === 'order') { sfx.coin(); toast(`${e.who} says thank you! +${fmt(e.coins)} coins, +${e.hearts} ♥`); }
-    else if (e.type === 'passOn') toast(`🌰 <b>Generation ${e.gen}</b> begins · ${e.heir} heirloom seeds`, 4000, true);
-    else if (e.type === 'project') { sfx.level(); toast(`🎉 <b>${e.name}</b> is finished!<br>${e.reward}`, 6000, true); if (e.id === 'festival') setTimeout(festivalModal, 800); }
+    else if (e.type === 'passOn') toast(`🌰 <b>Generation ${e.gen}</b> begins · ${e.heir} heirloom seeds${e.crops && e.crops.length ? `<br>New heirloom crop: ${e.crops.join(', ')}` : ''}`, e.crops && e.crops.length ? 5000 : 4000, true);
+    else if (e.type === 'project') { sfx.level(); toast(`🎉 <b>${e.name}</b> is finished!<br>${e.reward}${e.rec && e.rec.prev != null ? `<br>⏱ ${fmtTime(e.rec.t)}: ${e.rec.t < e.rec.prev ? `${fmtTime(e.rec.prev - e.rec.t)} faster than` : `${fmtTime(e.rec.t - e.rec.prev)} slower than`} generation ${e.rec.gen - 1}` : ''}`, 6000, true); if (e.id === 'festival') setTimeout(festivalModal, 800); }
     else if (e.type === 'orderLeft') quietToast(`${e.who} found what they needed elsewhere. A new order is coming.`, 2600);
     else if (e.type === 'fair') toast(`🎀 <b>County Fair</b>: this season's showcase is ${nameOf(e.item)}. See the Village tab.`, 4500);
     else if (e.type === 'ribbon') { sfx.ach(); toast(`🎀 <b>${['Bronze', 'Silver', 'Gold'][e.tier - 1]} ribbon!</b> +${fmt(e.coins)} coins, and everything sells for a little more.`, 4000); }
@@ -231,7 +231,7 @@ function act(i, kind, e) {
     sfx.harvest(); popIcon(id, i); if (e) floater('+' + S.CROP[id].xp + 'xp', e.clientX, e.clientY);
   } else if (kind === 'plant') {
     if (!S.plant(s, i, ui.seed)) {
-      if (!paint?.warned) { sfx.no(); flashHint(S.CROP[ui.seed].lvl > s.level ? 'That seed is still locked.' : `Not enough coins for ${S.CROP[ui.seed].name} seeds (${S.seedCost(s, ui.seed)}). Sell some crops!`); if (paint) paint.warned = true; }
+      if (!paint?.warned) { sfx.no(); flashHint(!S.cropOpen(s, S.CROP[ui.seed]) ? 'That seed is still locked.' : `Not enough coins for ${S.CROP[ui.seed].name} seeds (${S.seedCost(s, ui.seed)}). Sell some crops!`); if (paint) paint.warned = true; }
       return false;
     }
     sfx.plant();
@@ -265,17 +265,17 @@ function afterAction() { renderField(); renderHud(); renderFarmBar(); }
 let seedKey = '';
 function renderSeeds() {
   const si = S.seasonIdx(s), free = S.freeSeeds(s);
-  const next = D.CROPS.find(c => c.lvl > s.level);
-  const key = [s.level, si, ui.seed, s.upg.seedbag, free, ...D.CROPS.map(c => S.seedCost(s, c.id) <= s.coins ? 1 : 0)].join();
+  const next = D.CROPS.find(c => !c.heir && c.lvl > s.level);
+  const key = [s.level, s.heir, si, ui.seed, s.upg.seedbag, free, ...D.CROPS.map(c => S.seedCost(s, c.id) <= s.coins ? 1 : 0)].join();
   if (key === seedKey) return; seedKey = key;
-  if (S.CROP[ui.seed].lvl > s.level) ui.seed = 'turnip';
+  if (!S.cropOpen(s, S.CROP[ui.seed])) ui.seed = 'turnip';
   const list = S.unlockedCrops(s);
   let h = '';
   for (const c of list) {
     const cost = free && c.id === 'turnip' ? 0 : S.seedCost(s, c.id);
     h += `<button class="seed ${ui.seed === c.id ? 'sel' : ''}" data-seed="${c.id}" role="option" aria-selected="${ui.seed === c.id}" title="${c.name}: ${fmtTime(c.grow)} to grow, sells for ${fmt(S.sellPrice(s, c.id))}${S.thrives(s, c) ? ' (thriving this season)' : S.offSeason(s, c) ? ' (out of season: slow)' : ''}">
       ${S.thrives(s, c) ? '<span class="thr">✨</span>' : S.offSeason(s, c) ? '<span class="off">slow</span>' : ''}
-      ${A.svg(A.crop(c.id, 3, 5))}<span class="nm">${c.name}</span><span class="cost" style="${cost > s.coins ? 'color:#b0452f' : ''}">${cost ? '🪙' + fmt(cost) : 'free'}·${fmtTime(c.grow / S.growMult(s, c)).replace(' ', '')}</span></button>`;
+      ${A.svg(A.crop(c.id, 3, 5))}<span class="nm">${c.heir ? '🌰' : ''}${c.name}</span><span class="cost" style="${cost > s.coins ? 'color:#b0452f' : ''}">${cost ? '🪙' + fmt(cost) : 'free'}·${fmtTime(c.grow / S.growMult(s, c)).replace(' ', '')}</span></button>`;
   }
   if (next) h += `<button class="seed locked" disabled>${A.svg(A.crop(next.id, 3, 5))}<span class="nm">${next.name}</span><span class="cost">Lv ${next.lvl}</span></button>`;
   $('seedStrip').innerHTML = h;
@@ -523,15 +523,30 @@ function treeMenu(i) {
 }
 
 const heirBonus = (n) => { const e = S.heirEff(n); return `+${Math.round(D.HEIR_PRICE * 100 * e)}% prices, +${Math.round(D.HEIR_XP * 100 * e)}% XP, +${Math.round(D.HEIR_GROW * 100 * e)}% growth`; };
+// heirloom crops to aim for, and how long each generation took to host the Festival
+function familyHtml() {
+  const f = s.stats.fest || [], best = f.length ? Math.min(...f.map(x => x.t)) : 0;
+  let h = `<div class="secTitle">Family record</div><div class="card"><div class="heirCrops">`;
+  for (const c of S.HEIR_CROPS) {
+    const open = s.heir >= c.heir;
+    h += `<span class="hc ${open ? '' : 'lock'}" title="${c.name}: ${open ? `unlocked, seeds from level ${c.lvl}` : `needs ${c.heir} heirloom seeds`}">${A.svg(A.crop(c.id, 3, 5))}<b>${c.name}</b><small>${open ? (s.stats.grown[c.id] ? 'grown ✓' : `Lv ${c.lvl}`) : `🌰 ${c.heir}`}</small></span>`;
+  }
+  h += `</div><small class="muted">Heirloom crops sell for more than their neighbours and unlock with heirloom seeds.</small>`;
+  if (f.length) {
+    h += `<div class="festRec">` + f.slice(-6).map(x => `<span>Gen ${x.gen}</span><b>${fmtTime(x.t)}${x.t === best && f.length > 1 ? ' 🏆' : ''}</b>`).join('') + `</div>`;
+    if (!s.proj.festival.done && f.length) h += `<small class="muted">Festival this generation: ${fmtTime(s.t - S.genStartT(s))} so far · family best ${fmtTime(best)}</small>`;
+  }
+  return h + `</div>`;
+}
 function heirHtml() {
   if (!s.proj.festival.done && !s.heir) return '';
   const gain = S.heirGain(s), next = D.HEIR_DIV * Math.pow(gain + 1, 2) - S.genEarned(s);
   let h = `<div class="secTitle">Heirloom seeds <small>generation ${s.gen}${s.heir ? ` · 🌰 ${s.heir} · ${heirBonus(s.heir)}` : ''}</small></div><div class="card">`;
-  if (!s.proj.festival.done) return h + `<small>Host the Harvest Festival again to pass the farm on to the next generation.</small></div>`;
+  if (!s.proj.festival.done) return h + `<small>Host the Harvest Festival again to pass the farm on to the next generation.</small></div>` + familyHtml();
   h += `<small>Hand the farm to the next generation: you start a fresh farm, but keep heirloom seeds that make every generation faster. Coins you earn this generation decide how many you get.</small>
     <div class="rowC" style="margin:8px 0;gap:10px;flex-wrap:wrap"><b>🌰 +${gain} heirloom${gain === 1 ? '' : 's'} now</b><small class="muted nw">next at ${coinsTxt(next)} more earned</small></div>
     ${btn('Pass the farm on…', 'passOn', { disabled: !S.canPassOn(s), cls: 'small' })}</div>`;
-  return h;
+  return h + familyHtml();
 }
 function passOnModal() {
   const gain = S.heirGain(s), after = s.heir + gain;

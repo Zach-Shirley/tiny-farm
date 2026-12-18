@@ -262,3 +262,11 @@ main, .hud, .tabs { position: relative; z-index: 2; }
 .fishCard.unseen .art { filter: grayscale(.8) opacity(.6); }
 @media (prefers-reduced-motion: reduce) { .pondSvg .float, .pondSvg .dip, .pondSvg .ripple, .btn.pulse { animation: none; } }
 .nw { white-space: nowrap; }
+/* family record: heirloom crops and Festival times per generation */
+.heirCrops { display: flex; gap: 8px; margin-bottom: 6px; }
+.heirCrops .hc { flex: 1; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 1px; min-width: 0; }
+.heirCrops .hc svg { width: 40px; height: 40px; }
+.heirCrops .hc b { font-size: 12px; line-height: 1.1; }
+.heirCrops .hc small { font-size: 11px; }
+.heirCrops .hc.lock svg { filter: grayscale(1) opacity(.45); }
+.festRec { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 2px 10px; margin: 8px 0 4px; font-size: 13px; }

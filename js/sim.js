@@ -34,7 +34,7 @@ export function newState(nowMs = Date.now()) {
     decor: {}, visitors: [], visitTimer: 90, cards: {},
     pond: { pots: 0, held: {}, timer: 0, rodSeason: -1, rodN: 0 },
     orchard: { plots: 1, trees: Array.from({ length: D.TREE_PLOTS }, () => null) },
-    stats: { fish: 0, fishKinds: {}, fruit: 0, treesGrown: {}, harvestSeasons: 0, visitors: 0, missed: 0, gifts: 0, harvested: 0, watered: 0, planted: 0, earned: 0, orders: 0, products: 0, cooked: 0, golds: 0, seasons: 0, grown: {}, bestAway: 0, winterThrive: 0 },
+    stats: { fish: 0, fishKinds: {}, fruit: 0, treesGrown: {}, harvestSeasons: 0, visitors: 0, missed: 0, gifts: 0, harvested: 0, watered: 0, planted: 0, earned: 0, orders: 0, products: 0, cooked: 0, golds: 0, seasons: 0, grown: {}, bestAway: 0, winterThrive: 0, fest: [] },
     ach: {},
     gen: 1, heir: 0, genStart: 0, genYear: 0,
     tut: 0,
@@ -136,7 +136,10 @@ export const helperCount = (s) => s.helpers.filter(Boolean).length;
 export const helperInterval = (s, h) => D.HELPER_INTERVAL(h.lvl) / (s.proj.school.done ? 1.25 : 1);
 export const animalInSeason = (s, a) => !a.seasons || a.seasons.includes(seasonIdx(s));
 export const animalCount = (s) => D.ANIMALS.reduce((a, x) => a + s.animals[x.id].n, 0);
-export const unlockedCrops = (s) => D.CROPS.filter(c => c.lvl <= s.level);
+export const cropOpen = (s, c) => c.lvl <= s.level && (!c.heir || s.heir >= c.heir);
+export const unlockedCrops = (s) => D.CROPS.filter(c => cropOpen(s, c));
+export const HEIR_CROPS = D.CROPS.filter(c => c.heir);
+export const genStartT = (s) => (s.genYear || 0) * 4 * D.SEASON_LEN;   // generations start on a first day of spring
 export const xpNeed = (s) => D.XP_NEED(s.level);
 export function timeLeft(s, i) {
   const t = s.tiles[i]; if (!t.c || t.p >= 1) return 0;
@@ -177,7 +180,7 @@ export function passOn(s, nowMs = Date.now()) {
   for (const k of Object.keys(s)) delete s[k];
   Object.assign(s, fresh, keep);
   s.hearts = heirHearts(s.heir);
-  emit(s, { type: 'passOn', gen: s.gen, gain, heir: s.heir });
+  emit(s, { type: 'passOn', gen: s.gen, gain, heir: s.heir, crops: HEIR_CROPS.filter(c => s.heir >= c.heir && s.heir - gain < c.heir).map(c => c.name) });
   return gain;
 }
 
@@ -188,7 +191,7 @@ export function addXp(s, n) {
   s.xp += n * (1 + D.HEIR_XP * heirEff(s.heir));
   while (s.level < D.MAX_LEVEL && s.xp >= xpNeed(s)) {
     s.xp -= xpNeed(s); s.level++;
-    const crops = D.CROPS.filter(c => c.lvl === s.level).map(c => c.name);
+    const crops = D.CROPS.filter(c => c.lvl === s.level && cropOpen(s, c)).map(c => c.name);
     const animals = D.ANIMALS.filter(a => a.lvl === s.level).map(a => a.name);
     emit(s, { type: 'level', level: s.level, crops, animals });
   }
@@ -206,7 +209,7 @@ export function tapAction(s, i) {
 }
 export function plant(s, i, id) {
   const c = CROP[id];
-  if (!c || !unlocked(s, i) || s.tiles[i].c || c.lvl > s.level) return false;
+  if (!c || !unlocked(s, i) || s.tiles[i].c || !cropOpen(s, c)) return false;
   const cost = freeSeeds(s) && id === 'turnip' ? 0 : seedCost(s, id);
   if (s.coins < cost) return false;
   s.coins -= cost;
@@ -340,7 +343,13 @@ function checkProjects(s) {
     const st = s.proj[p.id]; if (st.done || s.level < p.lvl) continue;
     if (st.coins >= p.coins && s.hearts >= p.hearts && Object.entries(p.items).every(([it, n]) => (st.items[it] || 0) >= n)) {
       st.done = true; addXp(s, 50 + p.lvl * 20);
-      emit(s, { type: 'project', id: p.id, name: p.name, reward: p.reward });
+      let rec = null;
+      if (p.id === 'festival') {   // family record: how long each generation took to host the Festival
+        const f = s.stats.fest || (s.stats.fest = []), prev = f.find(x => x.gen === s.gen - 1);
+        rec = { gen: s.gen, t: s.t - genStartT(s), prev: prev ? prev.t : null, best: f.length ? Math.min(...f.map(x => x.t)) : null };
+        f.push({ gen: s.gen, t: rec.t });
+      }
+      emit(s, { type: 'project', id: p.id, name: p.name, reward: p.reward, rec });
       if (p.id === 'festival') ensureFair(s);
     }
   }
@@ -405,7 +414,7 @@ export const fairNeed = (s, id) => s.fair && s.fair.item === id && s.fair.got < 
 // a dish counts as producible when every ingredient is an unlocked crop or comes from an animal you own
 const PRODUCER = Object.fromEntries(D.ANIMALS.map(a => [a.product, a.id]));
 export function canProduce(s, r) {
-  return Object.keys(r.items).every(it => CROP[it] ? CROP[it].lvl <= s.level : PRODUCER[it] ? s.animals[PRODUCER[it]].n > 0 && (animalInSeason(s, ANIMAL[PRODUCER[it]]) || (s.inv[it] || 0) >= r.items[it]) : TREE[it] ? grownTrees(s, it) > 0 : false);
+  return Object.keys(r.items).every(it => CROP[it] ? cropOpen(s, CROP[it]) : PRODUCER[it] ? s.animals[PRODUCER[it]].n > 0 && (animalInSeason(s, ANIMAL[PRODUCER[it]]) || (s.inv[it] || 0) >= r.items[it]) : TREE[it] ? grownTrees(s, it) > 0 : false);
 }
 export function fairReward(s, tier) { const f = s.fair; return Math.round(f.tiers[tier] * sellPrice(s, f.item) * (1 + tier)); }
 export function deliverFair(s) {
@@ -743,7 +752,9 @@ const ACH_TEST = {
   order1: s => s.stats.orders >= 1, order25: s => s.stats.orders >= 25, order100: s => s.stats.orders >= 100,
   allLand: s => s.rows >= D.MAX_ROWS && s.cols >= D.MAX_COLS,
   project1: s => D.PROJECTS.some(p => s.proj[p.id].done), festival: s => s.proj.festival.done,
-  year: s => s.stats.harvestSeasons === 15, allCrops: s => D.CROPS.every(c => s.stats.grown[c.id]),
+  year: s => s.stats.harvestSeasons === 15, allCrops: s => D.CROPS.every(c => c.heir || s.stats.grown[c.id]),
+  heirCrops: s => HEIR_CROPS.every(c => s.stats.grown[c.id]), gen5: s => s.gen >= 5,
+  quicker: s => { const f = s.stats.fest || []; return f.some((x, i) => i && f[i - 1].gen === x.gen - 1 && x.t < f[i - 1].t); },
   lvl10: s => s.level >= 10, lvl20: s => s.level >= 20, offline1h: s => s.stats.bestAway >= 3600,
   winterCrop: s => s.stats.winterThrive > 0,
   ribbon1: s => s.ribbons >= 1, gold: s => s.stats.golds >= 1, ribbon24: s => s.ribbons >= 24,

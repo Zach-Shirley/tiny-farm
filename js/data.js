@@ -17,19 +17,23 @@ export const BASE_MOIST = 90;                // seconds a watering lasts
 export const THRIVE_GROW = 1.25, THRIVE_PRICE = 1.2, OFF_GROW = 0.6;
 
 // shape: root | leafy | bush | stalk | flower | vine | magic
+// heir: heirloom crops, which also need that many heirloom seeds (generations 2+)
 // seasons: indexes of seasons the crop thrives in (empty = neutral all year)
 export const CROPS = [
   { id: 'turnip',     name: 'Turnip',      shape: 'root',   leaf: '#6fa84a', fruit: '#f1e7f0', fruit2: '#a85a9c', grow: 30,   seed: 2,     sell: 5,      xp: 1,  lvl: 1,  seasons: [0, 2] },
   { id: 'lettuce',    name: 'Lettuce',     shape: 'leafy',  leaf: '#8cc65a', fruit: '#b4dd79', grow: 45,   seed: 4,     sell: 10,     xp: 1,  lvl: 1,  seasons: [0] },
   { id: 'carrot',     name: 'Carrot',      shape: 'root',   leaf: '#5c9c3e', fruit: '#ef8a2f', fruit2: '#d06a1a', grow: 75, seed: 8, sell: 19, xp: 2,  lvl: 2,  seasons: [0, 2] },
+  { id: 'bean',       name: 'Painted Bean', shape: 'bush',  leaf: '#4f9446', fruit: '#c0504a', fruit2: '#f3e6c8', grow: 90, seed: 9, sell: 27, xp: 2, lvl: 2, heir: 5, seasons: [1, 2] },
   { id: 'wheat',      name: 'Wheat',       shape: 'stalk',  leaf: '#9cbf5a', fruit: '#e7c25a', grow: 60,   seed: 6,     sell: 14,     xp: 2,  lvl: 3,  seasons: [1, 2] },
   { id: 'potato',     name: 'Potato',      shape: 'root',   leaf: '#4f8f3a', fruit: '#c89a5c', fruit2: '#9c7040', grow: 120, seed: 14, sell: 34, xp: 3, lvl: 3, seasons: [0] },
   { id: 'strawberry', name: 'Strawberry',  shape: 'bush',   leaf: '#4e9a45', fruit: '#e2434b', grow: 150,  seed: 28,    sell: 66,     xp: 4,  lvl: 4,  seasons: [0, 1] },
   { id: 'tomato',     name: 'Tomato',      shape: 'bush',   leaf: '#3f8a3a', fruit: '#e5533a', grow: 180,  seed: 25,    sell: 62,     xp: 4,  lvl: 5,  seasons: [1] },
+  { id: 'chard',      name: 'Rainbow Chard', shape: 'leafy', leaf: '#3f8a4e', fruit: '#e0457a', grow: 150, seed: 30, sell: 78, xp: 4, lvl: 5, heir: 12, seasons: [2, 3] },
   { id: 'corn',       name: 'Corn',        shape: 'stalk',  leaf: '#5ea640', fruit: '#f3cf3f', grow: 240,  seed: 40,    sell: 98,     xp: 5,  lvl: 6,  seasons: [1] },
   { id: 'kale',       name: 'Kale',        shape: 'leafy',  leaf: '#3f7a54', fruit: '#4f8f68', grow: 200,  seed: 34,    sell: 84,     xp: 5,  lvl: 7,  seasons: [3, 2] },
   { id: 'sunflower',  name: 'Sunflower',   shape: 'flower', leaf: '#5a9a3c', fruit: '#f6c32c', fruit2: '#6b4423', grow: 300, seed: 60, sell: 148, xp: 6, lvl: 8, seasons: [1] },
   { id: 'cabbage',    name: 'Cabbage',     shape: 'leafy',  leaf: '#6fa86a', fruit: '#a9d39a', grow: 360,  seed: 80,    sell: 200,    xp: 7,  lvl: 9,  seasons: [3, 0] },
+  { id: 'squash',     name: 'Golden Squash', shape: 'vine', leaf: '#5d9a3e', fruit: '#f0b62a', grow: 360, seed: 90, sell: 250, xp: 7, lvl: 9, heir: 25, seasons: [2, 3] },
   { id: 'pumpkin',    name: 'Pumpkin',     shape: 'vine',   leaf: '#5b9a3e', fruit: '#ee8a2a', grow: 480,  seed: 110,   sell: 285,    xp: 9,  lvl: 10, seasons: [2] },
   { id: 'garlic',     name: 'Garlic',      shape: 'root',   leaf: '#7aa860', fruit: '#f4efe0', fruit2: '#c9b9a0', grow: 540, seed: 150, sell: 380, xp: 10, lvl: 11, seasons: [3, 2] },
   { id: 'blueberry',  name: 'Blueberry',   shape: 'bush',   leaf: '#3c7d4f', fruit: '#4a5fc0', grow: 420,  seed: 140,   sell: 345,    xp: 9,  lvl: 12, seasons: [1] },
@@ -207,6 +211,9 @@ export const ACHIEVEMENTS = [
   { id: 'gen2',         name: 'Next Generation',   desc: 'Pass the farm on for the first time.' },
   { id: 'heir25',       name: 'Seed Keeper',       desc: 'Hold 25 heirloom seeds.' },
   { id: 'gen2fest',     name: 'Family Tradition',  desc: 'Host the Harvest Festival again in a later generation.' },
+  { id: 'quicker',      name: 'Quicker Than Before', desc: 'Host the Harvest Festival faster than the generation before you.' },
+  { id: 'gen5',         name: 'Family Album',      desc: 'Reach the fifth generation.' },
+  { id: 'heirCrops',    name: 'Heirloom Garden',   desc: 'Grow all three heirloom crops.' },
   { id: 'duck',         name: 'Quack',             desc: 'Buy a duck.' },
   { id: 'goat',         name: 'Kid Gloves',        desc: 'Buy a goat.' },
   { id: 'alpaca',       name: 'Fluffy Neighbour',  desc: 'Buy an alpaca.' },
