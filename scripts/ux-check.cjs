@@ -71,6 +71,23 @@ const srv = http.createServer((q, r) => {
         r.confirm = { collect: toasts.some(x => /Collected/.test(x)), fill: toasts.some(x => /Feed bin filled/.test(x)), order, hints };
         if (!(r.confirm.collect && r.confirm.fill && /[A-Za-z]/.test(order) && (!seeds.thr || /thrives/.test(hints.thr)) && (!seeds.off || /out of season/.test(hints.off)) && !errs.length)) fail++;
         r.confirm.errs = errs; await ctx.close(); }
+      // 5. Crab pots say what they hold and "Collect N fish"; Barn buttons say "Sell 1" / "Sell all"
+      { const st = champ(); st.pond.pots = 2; st.pond.held = { perch: 3, trout: 1 }; st.inv = { carrot: 5 };
+        const { ctx, p, errs } = await open(st, name, vp, touch);
+        await p.evaluate(() => { window.__toasts = []; new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) window.__toasts.push(n.textContent); }).observe(document.getElementById('toasts'), { childList: true }); });
+        const tap = async (sel) => { for (let i = 0; ; i++) try { const l = p.locator(sel).first(); if (touch) await l.tap({ timeout: 3000 }); else await l.click({ timeout: 3000 }); break; } catch (e) { if (i >= 4) throw e; } await p.waitForTimeout(200); };
+        await tap('#tabs [data-tab="pond"]'); await p.waitForTimeout(700);
+        const potBtn = await p.locator('[data-act="emptyPots"]').innerText();
+        const potTxt = await p.locator('#pondList').innerText();
+        await p.screenshot({ path: `${OUT}/${name}-pots.png` });
+        await tap('[data-act="emptyPots"]'); await p.waitForTimeout(300);
+        const toasts = await p.evaluate(() => window.__toasts);
+        await tap('#tabs [data-tab="barn"]'); await p.waitForTimeout(700);
+        const sellBtns = await p.locator('#barnList .inv button').allInnerTexts();
+        await p.screenshot({ path: `${OUT}/${name}-barnbtns.png` });
+        r.labels = { potBtn, potNames: /Perch/i.test(potTxt), toast: toasts.some(x => /crab pots/.test(x)), sellBtns: sellBtns.slice(0, 2) };
+        if (!(potBtn === 'Collect 4 fish' && r.labels.potNames && r.labels.toast && sellBtns.includes('Sell 1') && sellBtns.includes('Sell all') && !errs.length)) fail++;
+        r.labels.errs = errs; await ctx.close(); }
       // 3. Welcome back with an empty feed bin
       { const st = champ(); st.animals.chicken.n = 3; st.feed = 2; st.lastSeen = Date.now() - 3600e3;
         const { ctx, p, errs } = await open(st, name, vp, touch);

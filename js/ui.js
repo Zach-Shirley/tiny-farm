@@ -372,7 +372,7 @@ function makeParticles(si) {
 // ---------- hints ----------
 const TUT = [
   [() => s.stats.harvested >= 1, 'Tap the ripe turnip to pick it ✦'],
-  [() => s.stats.planted >= 1, 'Tap empty soil to plant the selected seed'],
+  [() => s.stats.planted >= 1, 'Now tap empty soil to plant a new seed (pick seeds in the strip above)'],
   [() => s.stats.watered >= 1 || s.level >= 3, 'Tap a dry patch 💧 to water it. Wet soil grows twice as fast'],
   [() => s.stats.earned > 0, 'Tap the Sell button to turn your harvest into coins'],
   [() => s.level >= 2, 'Tip: drag across the field to plant, water or pick many patches at once'],
@@ -477,7 +477,7 @@ function pondHtml() {
   const p = s.pond, held = S.potsHeld(s), k = p.pots;
   h += `<div class="secTitle">Crab pots <small>${k} / ${D.POTS} · catch while you're away</small></div><div class="card">`;
   if (k) h += `<div class="rowC"><div class="grow1"><small>Each pot catches a fish every ${fmtTime(D.POT_EVERY)} and holds up to ${D.POT_HOLD}.</small><div class="tbar"><i style="width:${(held / S.potCap(s)) * 100}%"></i></div>
-    <small>${held} / ${S.potCap(s)} ${held >= S.potCap(s) ? '<b style="color:#b0452f">Full!</b>' : ''} ${Object.entries(p.held).map(([id, n]) => `${ic(id)}${n}`).join(' ')}</small></div>${btn(`Empty · ${held}`, 'emptyPots', { disabled: !held, cls: 'small green' })}</div>`;
+    <small>${held} / ${S.potCap(s)} fish waiting ${held >= S.potCap(s) ? '<b style="color:#b0452f">Full! Pots stop catching until emptied</b>' : ''} ${Object.entries(p.held).map(([id, n]) => `<span class="nw" title="${nameOf(id)}">${ic(id)}${n} ${nameOf(id)}</span>`).join(' ')}</small></div>${btn(held ? `Collect ${held} fish` : 'Empty', 'emptyPots', { disabled: !held, cls: 'small green' })}</div>`;
   else h += `<small>Crab pots catch fish slowly on their own, even while you're away.</small>`;
   if (k < D.POTS) h += `<div style="margin-top:8px">${s.level < D.POT_LVL[k] ? `<small class="muted">Next pot at level ${D.POT_LVL[k]}.</small>` : btn(`Set a pot · ${coinsTxt(D.POT_COST[k])}`, 'pot', { disabled: s.coins < D.POT_COST[k], cls: 'small' })}</div>`;
   h += `</div><div class="secTitle">Fish <small>${D.FISH.filter(f => s.stats.fishKinds[f.id]).length} / ${D.FISH.length} kinds caught</small></div><div class="fishGrid">`;
@@ -741,7 +741,7 @@ function barnHtml() {
     for (const [id, n] of items) {
       const res = S.reservedFor(s, id), c = S.CROP[id];
       h += `<div class="card invItem"><span class="art">${A.svg(A.itemIcon(id))}</span><b>${nameOf(id)} ×${fmt(n)}</b><small>${coinsTxt(S.sellPrice(s, id))} each${c && S.thrives(s, c) ? ' ✨' : ''}</small>${res ? `<br><small>${Math.min(res, n)} for orders</small>` : ''}
-        <div class="rowC" style="justify-content:center;gap:4px;margin-top:4px">${btn('1', 'sell1', { arg: id, cls: 'small' })}${btn('All', 'sellN', { arg: id, cls: 'small' })}</div></div>`;
+        <div class="rowC" style="justify-content:center;gap:4px;margin-top:4px">${btn('Sell 1', 'sell1', { arg: id, cls: 'small' })}${btn('Sell all', 'sellN', { arg: id, cls: 'small' })}</div></div>`;
     }
     h += `</div>`;
   }
@@ -771,7 +771,7 @@ document.querySelector('main').addEventListener('click', (e) => {
     case 'pick': { const n = S.pickTree(s, +arg); ok = n > 0; if (ok) { sfx.harvest?.(); floater('+' + n, e.clientX, e.clientY); } break; }
     case 'pickAll': ok = S.pickAll(s) > 0; break;
     case 'pot': ok = S.buyPot(s); break;
-    case 'emptyPots': { const n = S.emptyPots(s); ok = n > 0; if (ok) { sfx.harvest(); floater('+' + n + ' fish', e.clientX, e.clientY); } break; }
+    case 'emptyPots': { const n = S.emptyPots(s); ok = n > 0; if (ok) { sfx.harvest(); floater('+' + n + ' fish', e.clientX, e.clientY); toast(`🦀 ${n} fish from the crab pots. They're in the Barn.`, 2400); } break; }
     case 'plot': ok = S.buyPlot(s); if (ok) leafBurst(); break;
     case 'treeMenu': treeMenu(+arg); return;
     case 'clearTree': { const i = +arg, tr = s.orchard.trees[i]; if (!tr) return; modal(`<h2>Dig up this ${S.TREE[tr.k].name} tree?</h2><p>The plot will be free for a new sapling. You don't get the sapling's price back${tr.store ? `, and the ${tr.store} fruit on it are picked for you first` : ''}.</p>`, [{ label: 'Keep it', primary: true }, { label: 'Dig it up', fn: () => { S.pickTree(s, i); S.clearTree(s, i); render(true); } }]); return; }
