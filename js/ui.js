@@ -10,17 +10,14 @@ const { fmt, fmtTime } = S;
 const ic = (id, cls = 'ic') => `<span class="${cls}">${A.svg(A.itemIcon(id))}</span>`;
 const nameOf = (id) => S.CROP[id]?.name || D.PRODUCTS[id]?.name || id;
 
-let s, ui = { seed: 'turnip', tab: 'farm' }, started = false, paused = false, awaySummary = null;
+let s, ui = { seed: 'turnip', tab: 'farm' }, started = false, paused = false, wiping = false;
 try { Object.assign(ui, JSON.parse(localStorage.getItem(UI_KEY) || '{}')); } catch {}
-const saved = localStorage.getItem(SAVE_KEY);
+let saved = null;
+try { saved = localStorage.getItem(SAVE_KEY); } catch {}
 s = (saved && S.load(saved)) || S.newState();
 const isNew = !saved || !S.load(saved);
-{
-  const away = (Date.now() - s.lastSeen) / 1000;
-  if (!isNew && away > 60) awaySummary = S.catchUp(s, away);
-  s.lastSeen = Date.now();
-}
-function save() { s.lastSeen = Date.now(); try { localStorage.setItem(SAVE_KEY, S.serialize(s)); localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch {} }
+// Nothing is saved on the title screen, so time spent there still counts as time away when Start is pressed.
+function save() { if (!started || wiping) return; s.lastSeen = Date.now(); try { localStorage.setItem(SAVE_KEY, S.serialize(s)); localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch {} }
 
 // ---------- start / pause ----------
 $('startArt').innerHTML = A.svg(A.soil(false, 1) + A.crop('pumpkin', 3, 1), '', '0 0 100 100') + A.svg(A.ANIMAL_ART.chicken) + A.svg(A.soil(true, 2) + A.crop('sunflower', 3, 2));
@@ -28,9 +25,12 @@ $('coinIco').innerHTML = A.svg(A.itemIcon('coin'));
 $('heartIco').innerHTML = A.svg(A.itemIcon('heart'));
 if (!isNew) { $('startBtn').textContent = 'Continue farming'; $('startNote').textContent = `Level ${s.level} · ${fmt(s.coins)} coins`; }
 $('startBtn').onclick = () => {
+  if (started) return;
+  const away = (Date.now() - s.lastSeen) / 1000, awaySummary = !isNew && away > 60 ? S.catchUp(s, away) : null;
   $('startScreen').hidden = true; $('app').hidden = false; started = true; lastNow = Date.now();
   sfx.click(); layoutField(); render(true);
-  if (awaySummary && awaySummary.away > 60) showAway(awaySummary);
+  if (awaySummary) showAway(awaySummary);
+  save();
 };
 // the pond rod (see the pond section)
 const fishing = { state: 'idle', at: 0, timer: 0, msg: 'Tap <b>Cast</b>, then reel in the moment the float dips.' };
@@ -803,7 +803,7 @@ document.querySelector('main').addEventListener('click', (e) => {
     case 'cook': { const [k, id] = arg.split(':'); ok = S.cook(s, +k, id); break; }
     case 'mute': setMuted(!muted); syncMute(); break;
     case 'passOn': if (S.canPassOn(s)) passOnModal(); return;
-    case 'reset': modal('<h2>Start a new farm?</h2><p>This wipes your farm, coins and achievements in this browser. It can\'t be undone.</p>', [{ label: 'Keep my farm', primary: true }, { label: 'Wipe and restart', fn: () => { localStorage.removeItem(SAVE_KEY); wiping = true; location.reload(); } }]); return;
+    case 'reset': modal('<h2>Start a new farm?</h2><p>This wipes your farm, coins and achievements in this browser. It can\'t be undone.</p>', [{ label: 'Keep my farm', primary: true }, { label: 'Wipe and restart', fn: () => { wiping = true; try { localStorage.removeItem(SAVE_KEY); } catch {} location.reload(); } }]); return;
   }
   if (ok) { if (/sell/.test(a)) { sfx.coin(); bumpCoins(); } else if (!/collect/.test(a)) sfx.buy(); } else sfx.no();
   pressing = false; panelKey = ''; render(true); save();
@@ -864,10 +864,8 @@ function loop() {
   if (now - lastSave > 5000) { lastSave = now; save(); }
 }
 setInterval(loop, 200);
-let wiping = false;
-const saveNow = () => { if (!wiping && started) save(); };
-addEventListener('pagehide', saveNow);
-document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
+addEventListener('pagehide', save);
+document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
 
 // keyboard
 addEventListener('keydown', (e) => {

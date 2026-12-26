@@ -1,7 +1,8 @@
 // Small synthesized sound effects. No audio files.
 const KEY = 'tiny-farm:mute';
 let ctx = null, master = null;
-export let muted = localStorage.getItem(KEY) === '1';
+export let muted = false;
+try { muted = localStorage.getItem(KEY) === '1'; } catch {}
 
 function ac() {
   if (muted) return null;
@@ -12,7 +13,7 @@ function ac() {
   if (ctx.state === 'suspended') ctx.resume();
   return ctx;
 }
-export function setMuted(m) { muted = m; localStorage.setItem(KEY, m ? '1' : '0'); if (m && ctx) ctx.suspend(); }
+export function setMuted(m) { muted = m; try { localStorage.setItem(KEY, m ? '1' : '0'); } catch {} if (m && ctx) ctx.suspend(); }
 
 function tone(freq, dur, { type = 'sine', vol = 0.5, at = 0, slide = 0 } = {}) {
   const c = ac(); if (!c) return;
