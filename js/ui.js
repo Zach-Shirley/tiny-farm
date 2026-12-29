@@ -28,7 +28,7 @@ $('startBtn').onclick = () => {
   if (started) return;
   const away = (Date.now() - s.lastSeen) / 1000, awaySummary = !isNew && away > 60 ? S.catchUp(s, away) : null;
   $('startScreen').hidden = true; $('app').hidden = false; started = true; lastNow = Date.now();
-  sfx.click(); layoutField(); render(true);
+  sfx.click(); showTab(ui.tab, true);
   if (awaySummary) showAway(awaySummary);
   save();
 };
@@ -161,15 +161,20 @@ function showHeirloom() {
 
 // ---------- field ----------
 const field = $('field');
+// Wide screens show the farm and one other tab side by side (the layout itself is in style.css, "desk")
+const deskMq = matchMedia('(min-width: 1080px) and (min-height: 560px)');
+const desk = () => deskMq.matches;
+let sideTab = 'village'; // what the side panel shows when nothing else was picked
+deskMq.addEventListener('change', () => { if (started) showTab(ui.tab, true); });
 let tileEls = [], tileKeys = [], layoutKey = '';
 let tsKey = '';
 function layoutField() {
   // sized from the field area's real height: it shrinks when Harvest all / Water all or a hint appear, so re-check every render
   const area = $('fieldArea');
   const canCol = s.cols < D.MAX_COLS, canRow = s.rows < D.MAX_ROWS;
-  const availW = Math.min(area.clientWidth, 720) - 24 - 22 - 4 * s.cols - (canCol ? 46 : 0) - 8;
+  const availW = (desk() ? area.clientWidth - 24 : Math.min(area.clientWidth, 720)) - 24 - 22 - 4 * s.cols - (canCol ? 46 : 0) - 8;
   const availH = area.clientHeight - 22 - 4 * s.rows - (canRow ? 44 : 0) - 8;
-  const ts = Math.max(36, Math.floor(Math.min(104, availW / s.cols, availH / s.rows)));
+  const ts = Math.max(innerHeight <= 480 ? 30 : 36, Math.floor(Math.min(desk() ? 168 : 104, availW / s.cols, availH / s.rows)));
   const tk = ts + ':' + s.cols;
   if (tk !== tsKey) { tsKey = tk; field.style.setProperty('--ts', ts + 'px'); field.style.gridTemplateColumns = `24px repeat(${s.cols}, ${ts}px)`; }
   const key = s.rows + 'x' + s.cols + 'g' + S.greenRows(s);
@@ -372,7 +377,7 @@ function makeParticles(si) {
 // ---------- hints ----------
 const TUT = [
   [() => s.stats.harvested >= 1, 'Tap the ripe turnip to pick it ✦'],
-  [() => s.stats.planted >= 1, 'Now tap empty soil to plant a new seed (pick seeds in the strip above)'],
+  [() => s.stats.planted >= 1, 'Now tap empty soil to plant a new seed (choose which seed first)'],
   [() => s.stats.watered >= 1 || s.level >= 3, 'Tap a dry patch 💧 to water it. Wet soil grows twice as fast'],
   [() => s.stats.earned > 0, 'Tap the Sell button to turn your harvest into coins'],
   [() => s.level >= 2, 'Tip: drag across the field to plant, water or pick many patches at once'],
@@ -390,11 +395,15 @@ function renderHint() {
 
 // ---------- tabs ----------
 $('tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) showTab(b.dataset.tab); });
-function showTab(t) {
-  ui.tab = t; sfx.click();
-  document.querySelectorAll('.tab').forEach(el => el.classList.toggle('active', el.id === 'tab-' + t));
+function showTab(t, quiet = false) {
+  const wide = desk();
+  document.documentElement.classList.toggle('desk', wide);
+  if (wide && t === 'farm') t = sideTab; // the farm is always in view here
+  if (t !== 'farm') sideTab = t;
+  ui.tab = t; if (!quiet) sfx.click();
+  document.querySelectorAll('.tab').forEach(el => el.classList.toggle('active', el.id === 'tab-' + t || (wide && el.id === 'tab-farm')));
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
-  panelKey = ''; if (t === 'pond') renderPond(); if (t === 'farm') { yardKey = ''; renderYard(); layoutKey = ''; layoutField(); tileKeys = []; }
+  panelKey = ''; if (t === 'pond') renderPond(); if (t === 'farm' || wide) { yardKey = ''; renderYard(); layoutKey = ''; layoutField(); tileKeys = []; }
   render(true);
 }
 
@@ -845,7 +854,7 @@ function render(force = false) {
   if (!started) return;
   renderHud(); renderBadges();
   if (fishing.shy != null && S.seasonNo(s) !== fishing.shy) { fishing.shy = null; fishSet('idle', 'The fish are biting again. Tap <b>Cast</b>!'); }
-  if (ui.tab === 'farm') { renderYard(); renderFarmBar(); renderHint(); layoutField(); renderField(); renderSeeds(); }
+  if (ui.tab === 'farm' || desk()) { renderYard(); renderFarmBar(); renderHint(); layoutField(); renderField(); renderSeeds(); }
   const now = performance.now();
   if (ui.tab !== 'farm' && (force || now - lastPanel > 500)) {
     lastPanel = now;

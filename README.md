@@ -1,6 +1,6 @@
 # Tiny Farm
 
-A cosy idle farming game for phone and desktop browsers.
+A cosy idle farming game for phone and desktop browsers. On a wide screen the field fills the page, with the seeds on its left and the animals, pond, village, shop or barn open beside it.
 
 **Play:** https://zach-shirley.github.io/tiny-farm/
 

@@ -60,7 +60,7 @@ main { flex: 1; position: relative; min-height: 0; }
 
 /* ---------- farm ---------- */
 .seedStrip { display: flex; gap: 6px; overflow-x: auto; padding: 4px 8px 6px; flex: none; scrollbar-width: thin; }
-.seed { flex: none; width: 66px; border: 2.5px solid var(--ink); background: var(--card); border-radius: var(--r); padding: 2px 2px 3px; text-align: center; position: relative; box-shadow: 2px 2px 0 rgba(90,59,40,.2); }
+.seed { flex: none; width: 74px; border: 2.5px solid var(--ink); background: var(--card); border-radius: var(--r); padding: 2px 2px 3px; text-align: center; position: relative; box-shadow: 2px 2px 0 rgba(90,59,40,.2); }
 .seed svg { width: 34px; height: 34px; display: block; margin: 0 auto -2px; filter: url(#wob); }
 .seed .nm { font-size: 11px; font-weight: 700; display: block; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .seed .cost { font-size: 10.5px; display: block; white-space: nowrap; letter-spacing: -.2px; }
@@ -157,7 +157,7 @@ main, .hud, .tabs { position: relative; z-index: 2; }
   .tabs button { flex-direction: row; gap: 6px; font-size: 14px; }
   .scroll { padding: 12px 18px; }
 }
-@media (max-height: 700px) { .seed { width: 60px; } .seed svg { width: 28px; height: 28px; } }
+@media (max-height: 700px) { .seed { width: 72px; } .seed svg { width: 28px; height: 28px; } }
 @media (prefers-reduced-motion: reduce) { .tile.ripe svg, .particles span { animation: none; } }
 
 @media (max-width: 440px) {
@@ -272,3 +272,42 @@ main, .hud, .tabs { position: relative; z-index: 2; }
 .festRec { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 2px 10px; margin: 8px 0 4px; font-size: 13px; }
 .order .need { white-space: nowrap; }
 .order .need small { font-weight: 600; color: var(--ink); opacity: .75; font-size: 12px; }
+/* wide screens: seeds on the left, a big field in a meadow, and the other tabs in a panel beside it */
+.desk #app { max-width: 1760px; display: grid; grid-template-columns: minmax(0, 1fr) clamp(400px, 32vw, 540px); grid-template-rows: auto auto minmax(0, 1fr); column-gap: 12px; padding: 6px 12px 12px; }
+.desk .hud { grid-column: 1 / -1; gap: 10px; padding-left: 0; padding-right: 0; }
+.desk main { display: contents; }
+.desk .tab { position: relative; inset: auto; min-height: 0; min-width: 0; z-index: 2; }
+.desk #tab-farm { grid-column: 1; grid-row: 2 / 4; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto; column-gap: 10px; }
+.desk .tab:not(#tab-farm) { grid-column: 2; grid-row: 3; border: 2.5px solid var(--ink); border-top: 0; border-radius: 0 0 16px 14px; background: rgba(255,250,240,.55); }
+.desk .tabs { grid-column: 2; grid-row: 2; height: 56px; padding-bottom: 0; border: 2.5px solid var(--ink); border-radius: 14px 16px 0 0; }
+.desk .tabs [data-tab="farm"] { display: none; }
+.desk .tabs button { flex: 1 1 auto; min-width: 0; gap: 4px; font-size: 13px; padding-left: 4px; padding-right: 4px; }
+@media (max-width: 1365px) { .desk .tabs button { gap: 2px; font-size: 12px; } .desk .tabs button .ti { font-size: 17px; } }
+.desk .tabs .badge { right: 2px; }
+.desk .scroll { padding: 10px 12px 16px; }
+.desk .seedStrip { grid-column: 1; grid-row: 1 / -1; display: grid; grid-template-columns: repeat(2, 86px); gap: 8px; align-content: start; overflow: hidden auto; padding: 8px 10px 8px 2px; }
+.desk .seed { width: 86px; }
+.desk .seed svg { width: 40px; height: 40px; }
+.desk .seed .nm { font-size: 12.5px; }
+.desk .seed .cost { font-size: 11px; }
+.desk .yard, .desk .fieldArea, .desk .farmActions, .desk .hint { grid-column: 2; }
+.desk .yard { margin: 0 0 8px; height: 50px; grid-row: 1; }
+.desk .fieldArea { grid-row: 2; border: 2.5px solid var(--ink); border-radius: 22px 18px 24px 20px; overflow: hidden; background-color: #bcd98a;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='180' fill='none' stroke-linecap='round'%3E%3Cg stroke='%2386ad52' stroke-width='3'%3E%3Cpath d='M22 40l-4-10M26 40v-13M30 40l5-9M128 96l-4-9M132 96v-12M136 96l5-8M70 160l-4-9M74 160v-12M78 160l4-8M190 36l-3-8M194 36v-10M198 36l4-7'/%3E%3C/g%3E%3Cg fill='%23fffaf0'%3E%3Ccircle cx='80' cy='52' r='3'/%3E%3Ccircle cx='86' cy='56' r='3'/%3E%3Ccircle cx='80' cy='60' r='3'/%3E%3Ccircle cx='74' cy='56' r='3'/%3E%3Ccircle cx='182' cy='132' r='3'/%3E%3Ccircle cx='188' cy='136' r='3'/%3E%3Ccircle cx='182' cy='140' r='3'/%3E%3Ccircle cx='176' cy='136' r='3'/%3E%3C/g%3E%3Cg fill='%23e9b737'%3E%3Ccircle cx='80' cy='56' r='2.6'/%3E%3Ccircle cx='182' cy='136' r='2.6'/%3E%3C/g%3E%3C/svg%3E"); }
+.desk body.season-autumn .fieldArea { background-color: #d6c98a; }
+.desk body.season-winter .fieldArea { background-color: #dfe9e6; }
+.desk .expand { background: rgba(255,250,240,.85); font-size: 14px; }
+.desk .expand.row { width: auto; min-width: 320px; }
+.desk .farmActions { grid-row: 3; padding-top: 10px; gap: 10px; }
+.desk .farmActions .btn { font-size: 16px; padding: 9px 20px; }
+.desk .hint { grid-row: 4; font-size: 18px; padding: 6px 12px 0; }
+/* a phone on its side: seeds left, field in the middle, buttons right, so nothing sits on top of the field */
+@media (max-height: 480px) and (min-width: 640px) {
+  #tab-farm.active { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr) auto; }
+  #tab-farm .seedStrip { grid-column: 1; grid-row: 1 / -1; display: grid; grid-template-columns: repeat(2, 72px); align-content: start; overflow: hidden auto; padding: 8px 8px 6px 4px; }
+  #tab-farm .yard { display: none; }
+  #tab-farm .fieldArea { grid-column: 2; grid-row: 1; justify-content: safe center; overflow: hidden auto; }
+  #tab-farm .fieldArea .expand.row { width: auto; min-width: 220px; min-height: 26px; flex: none; }
+  #tab-farm .farmActions { grid-column: 3; grid-row: 1; flex-direction: column; flex-wrap: nowrap; }
+  #tab-farm .hint { grid-column: 2 / -1; grid-row: 2; }
+}
