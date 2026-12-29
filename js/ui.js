@@ -293,7 +293,7 @@ function renderSeeds() {
   if (next) h += `<button class="seed locked" disabled>${A.svg(A.crop(next.id, 3, 5))}<span class="nm">${next.name}</span><span class="cost">Lv ${next.lvl}</span></button>`;
   $('seedStrip').innerHTML = h;
 }
-$('seedStrip').addEventListener('wheel', (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.currentTarget.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+$('seedStrip').addEventListener('wheel', (e) => { const el = e.currentTarget; if (el.scrollWidth > el.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.currentTarget.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
 $('seedStrip').addEventListener('click', (e) => { const b = e.target.closest('[data-seed]'); if (!b) return; ui.seed = b.dataset.seed; seedKey = ''; sfx.click(); renderSeeds();
   const c = S.CROP[ui.seed], se = D.SEASONS.map(x => x.name);
   flashHint(S.thrives(s, c) ? `✨ ${c.name} thrives in ${se[S.seasonIdx(s)].toLowerCase()}: grows faster and sells for more.` : S.offSeason(s, c) ? `"slow": ${c.name} is out of season. It grows slowly now; best in ${c.seasons.map(i => se[i].toLowerCase()).join(' and ')}.` : `${c.name}: ${fmtTime(c.grow)} to grow, sells for ${fmt(S.sellPrice(s, c.id))}.`); });

@@ -311,3 +311,6 @@ main, .hud, .tabs { position: relative; z-index: 2; }
   #tab-farm .farmActions { grid-column: 3; grid-row: 1; flex-direction: column; flex-wrap: nowrap; }
   #tab-farm .hint { grid-column: 2 / -1; grid-row: 2; }
 }
+/* a tall pop-up scrolls inside a short window instead of losing its buttons */
+.overlay .card { max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; }
+.desk .toasts { left: 214px; transform: none; width: min(360px, 30vw); }
