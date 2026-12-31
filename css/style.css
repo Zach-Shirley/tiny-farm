@@ -307,9 +307,16 @@ main, .hud, .tabs { position: relative; z-index: 2; }
   #tab-farm .seedStrip { grid-column: 1; grid-row: 1 / -1; display: grid; grid-template-columns: repeat(2, 72px); align-content: start; overflow: hidden auto; padding: 8px 8px 6px 4px; }
   #tab-farm .yard { display: none; }
   #tab-farm .fieldArea { grid-column: 2; grid-row: 1; justify-content: safe center; overflow: hidden auto; }
-  #tab-farm .fieldArea .expand.row { width: auto; min-width: 220px; min-height: 26px; flex: none; }
+  /* the field lies on its side: rows run down the screen, a new row goes on the right, wider goes underneath */
+  .fieldArea.turned { flex-direction: row; gap: 6px; } .turned .fieldWrap { flex-direction: column; } .turned .field { grid-auto-flow: column; padding: 5px 8px; }
+  .turned .rowTag { justify-self: center; }
+  #tab-farm .turned .expand.row { width: 40px; min-width: 0; margin: 0; align-self: stretch; writing-mode: vertical-rl; flex: none; }
+  .turned .expand.col { width: auto; min-height: 26px; writing-mode: horizontal-tb; padding: 2px; }
   #tab-farm .farmActions { grid-column: 3; grid-row: 1; flex-direction: column; flex-wrap: nowrap; }
-  #tab-farm .hint { grid-column: 2 / -1; grid-row: 2; }
+  /* the hint sits under the buttons, so the field gets the full height */
+  #tab-farm .hint { grid-column: 3; grid-row: 2; width: 122px; min-height: 0; padding: 0 4px 6px; font-size: 13px; line-height: 1.15; text-align: center; }
+  #tab-farm .fieldArea { grid-row: 1 / -1; }
+  .tabs button { padding-block: 2px; min-height: 40px; }
 }
 /* a tall pop-up scrolls inside a short window instead of losing its buttons */
 .overlay .card { max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; }

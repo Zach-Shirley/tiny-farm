@@ -168,15 +168,28 @@ let sideTab = 'village'; // what the side panel shows when nothing else was pick
 deskMq.addEventListener('change', () => { if (started) showTab(ui.tab, true); });
 let tileEls = [], tileKeys = [], layoutKey = '';
 let tsKey = '';
+// On a phone held sideways the field is drawn on its side, each row running down the screen, so all 48 patches fit.
+// Only the drawing turns: patch numbers, rows and saves are the same.
+const turnMq = matchMedia('(max-height: 480px) and (min-width: 640px)');
 function layoutField() {
   // sized from the field area's real height: it shrinks when Harvest all / Water all or a hint appear, so re-check every render
   const area = $('fieldArea');
-  const canCol = s.cols < D.MAX_COLS, canRow = s.rows < D.MAX_ROWS;
-  const availW = (desk() ? area.clientWidth - 24 : Math.min(area.clientWidth, 720)) - 24 - 22 - 4 * s.cols - (canCol ? 46 : 0) - 8;
-  const availH = area.clientHeight - 22 - 4 * s.rows - (canRow ? 44 : 0) - 8;
-  const ts = Math.max(innerHeight <= 480 ? 30 : 36, Math.floor(Math.min(desk() ? 168 : 104, availW / s.cols, availH / s.rows)));
-  const tk = ts + ':' + s.cols;
-  if (tk !== tsKey) { tsKey = tk; field.style.setProperty('--ts', ts + 'px'); field.style.gridTemplateColumns = `24px repeat(${s.cols}, ${ts}px)`; }
+  const canCol = s.cols < D.MAX_COLS, canRow = s.rows < D.MAX_ROWS, tags = s.helpers.some(Boolean) ? 24 : 0;
+  // the biggest patch that fits, upright or on its side
+  const fit = (side) => {
+    const across = side ? s.rows : s.cols, down = side ? s.cols : s.rows;
+    const w = (desk() ? area.clientWidth - 24 : Math.min(area.clientWidth, 720)) - (side ? 0 : 24) - 22 - 4 * across - ((side ? canRow : canCol) ? 46 : 0) - 8;
+    const h = area.clientHeight - (side ? tags + 16 : 22) - 4 * down - ((side ? canCol : canRow) ? (side ? 32 : 44) : 0) - 8;
+    return Math.floor(Math.min(desk() ? 168 : 104, w / across, h / down));
+  };
+  const turned = turnMq.matches && fit(true) > fit(false); area.classList.toggle('turned', turned);
+  const ts = Math.max(innerHeight <= 480 ? 26 : 36, fit(turned));
+  const tk = ts + ':' + s.cols + ':' + s.rows + turned + tags;
+  if (tk !== tsKey) {
+    tsKey = tk; field.style.setProperty('--ts', ts + 'px');
+    field.style.gridTemplateColumns = turned ? `repeat(${s.rows}, ${ts}px)` : `24px repeat(${s.cols}, ${ts}px)`;
+    field.style.gridTemplateRows = turned ? `${tags}px repeat(${s.cols}, ${ts}px)` : '';
+  }
   const key = s.rows + 'x' + s.cols + 'g' + S.greenRows(s);
   if (key === layoutKey) return; layoutKey = key;
   let h = '';
